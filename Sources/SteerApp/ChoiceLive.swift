@@ -133,7 +133,7 @@ struct ChoiceLiveViewer: View {
                                 MockView(dir: board.project.boardDir, option: o)
                             }
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                         .padding(14)
                         if showPanel && expanded && spot == nil, let o = d.options.first(where: { $0.id == open.option }) {
                             panel(d, o).padding(.bottom, 26).padding(.trailing, 26).transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -142,8 +142,8 @@ struct ChoiceLiveViewer: View {
                     }
                 }
                 .background(Brand.bg)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line2))
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line2))
                 .padding(.horizontal, 18).padding(.vertical, 14)
             }
         }
@@ -218,8 +218,8 @@ struct ChoiceLiveViewer: View {
             Text("How it is now. → for the options.").font(.system(size: S(12.5))).foregroundStyle(Brand.ink)
         }
         .padding(14).frame(width: S(300), alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel.opacity(0.94)))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line2))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Brand.panel.opacity(0.94)))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line2))
         .shadow(color: .black.opacity(0.5), radius: 16, y: 6)
     }
 
@@ -281,14 +281,14 @@ struct ChoiceLiveViewer: View {
             Divider().overlay(Brand.line)
             TextField("Note for Claude (optional)", text: $note, axis: .vertical)
                 .textFieldStyle(.plain).font(.system(size: S(12.5))).lineLimit(2...4)
-                .padding(8).background(RoundedRectangle(cornerRadius: 7).fill(Brand.panel2))
+                .padding(8).background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2))
                 .focused($noteFocused)
             PixelCTA(title: picked ? "Keep \(DecisionCard.letter(o, in: d))" : "Choose \(DecisionCard.letter(o, in: d))",
                      icon: picked ? "check" : "choice", fullWidth: true) { choose(d, o) }
         }
         .padding(16).frame(width: S(320), alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel.opacity(0.95)))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line2))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Brand.panel.opacity(0.95)))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line2))
         .shadow(color: .black.opacity(0.55), radius: 18, y: 8)
     }
 
@@ -326,7 +326,7 @@ struct ChoiceLiveViewer: View {
             Text(s.label.isEmpty ? "NOTE HERE" : "NOTE ON “\(s.label.uppercased())”").font(Brand.label(8.5)).tracking(0.7).foregroundStyle(Brand.amber).lineLimit(1)
             TextField("What should change?", text: $spotText, axis: .vertical)
                 .textFieldStyle(.plain).font(.system(size: S(12.5))).lineLimit(1...4)
-                .padding(8).background(RoundedRectangle(cornerRadius: 7).fill(Brand.panel2))
+                .padding(8).background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2))
                 .focused($spotFocused)
                 .onSubmit { saveSpot(d) }
             HStack {
@@ -338,8 +338,8 @@ struct ChoiceLiveViewer: View {
             .buttonStyle(SteerButton()).font(.system(size: S(11.5)))
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel.opacity(0.97)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.amber.opacity(0.6)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel.opacity(0.97)))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.amber.opacity(0.6)))
         .shadow(color: .black.opacity(0.5), radius: 14, y: 6)
     }
 

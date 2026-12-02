@@ -29,7 +29,7 @@ struct DeployDoneOverlay: View {
         ZStack {
             Color(hex: 0x0d0f12).opacity(0.84)
             VStack(spacing: 12) {
-                DeployPixelArt().frame(maxWidth: S(320)).aspectRatio(1.6, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 6))
+                DeployPixelArt().frame(maxWidth: S(320)).aspectRatio(1.6, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 9))
                 Text("\(done.repo) is live").font(.system(size: S(22), weight: .heavy)).foregroundStyle(Brand.cream)
                 Text("commit \(String(done.commit.prefix(7))) · deployed in \(Self.duration(done.took))")
                     .font(.system(size: S(11), design: .monospaced)).foregroundStyle(Brand.mute)
@@ -44,12 +44,8 @@ struct DeployDoneOverlay: View {
                 }
                 .padding(.horizontal, 26).padding(.vertical, 4)
                 HStack(spacing: 12) {
-                    Button { model.close(session) } label: {
-                        Text("Close tab").font(.system(size: S(13), weight: .semibold))
-                            .padding(.horizontal, 16).padding(.vertical, 8)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(Brand.amber)).foregroundStyle(Color(hex: 0x1a1200))
-                    }
-                    .buttonStyle(.plain).keyboardShortcut(.defaultAction)
+                    PixelCTA(title: "Close tab", small: true, icon: "check") { model.close(session) }
+                    .keyboardShortcut(.defaultAction)
                     Button { session.celebration = nil } label: {
                         Text("Keep the log").font(.system(size: S(12), weight: .semibold)).foregroundStyle(Brand.cream)
                             .padding(.horizontal, 10).padding(.vertical, 8)
@@ -61,8 +57,8 @@ struct DeployDoneOverlay: View {
             .padding(.vertical, 20).padding(.horizontal, 24)
             .frame(maxWidth: S(560))
             .padding(.horizontal, 16)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line2))
+            .background(RoundedRectangle(cornerRadius: 16).fill(Brand.panel))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line2))
         }
         .task {
             while left > 0 {

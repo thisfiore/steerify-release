@@ -76,6 +76,9 @@ extension AppModel {
     /// and you are not typing. Another project never takes the window (request r261123-100223).
     func revealFromClaude(projectId: String, ref: String) {
         guard projectId == selectedProjectId, !userIsTyping else { return }
+        // You are reviewing (clicked, typed or scrolled in the last 30 s): stay where you are; the toast still offers
+        // the jump. A session finishing in the background used to pull you out of Choices › Open mid-review.
+        guard Date().timeIntervalSince(UserActivity.last) > 30 else { return }
         focusItem(projectId: projectId, ref: ref)
     }
 }
@@ -119,7 +122,7 @@ struct NextAcrossList: View {
                             Spacer(minLength: 0)
                         }
                         .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(e.id == up ? Brand.amber.opacity(0.16) : .clear))
+                        .background(RoundedRectangle(cornerRadius: 9).fill(e.id == up ? Brand.amber.opacity(0.16) : .clear))
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     .help("\(e.projectName) · \(e.step.reason)")
@@ -130,5 +133,17 @@ struct NextAcrossList: View {
                 .font(.system(size: S(10.5))).foregroundStyle(Brand.mute).padding(.horizontal, 8).padding(.vertical, 4)
         }
         .padding(6).frame(width: S(380))
+    }
+}
+
+/// When you last used the app (click, key, scroll): Claude's own jumps wait while you are at work.
+enum UserActivity {
+    nonisolated(unsafe) static var last = Date.distantPast
+    nonisolated(unsafe) private static var monitor: Any?
+    @MainActor static func start() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown, .scrollWheel]) { e in
+            last = Date(); return e
+        }
     }
 }

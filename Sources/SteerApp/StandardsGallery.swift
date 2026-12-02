@@ -19,8 +19,16 @@ struct Standard: Decodable, Identifiable, Equatable {
     /// A key path in steerify.json that exists once it is installed (e.g. "feedback.inbox").
     var installed: String? = nil
     var page: String? = nil
+    /// A mockup the standard hosts on the board once installed (e.g. "design-system": the design system's gallery).
+    var mockup: String? = nil
     var folder: URL = URL(fileURLWithPath: "/")
-    enum CodingKeys: String, CodingKey { case id, name, line, category, tags, icon, youGet, changes, steps, installed, page }
+    enum CodingKeys: String, CodingKey { case id, name, line, category, tags, icon, youGet, changes, steps, installed, page, mockup }
+
+    /// The installed standard's own page on the board (its mockup), when it exists.
+    func hostedMockup(in p: Project) -> String? {
+        guard let m = mockup, FileManager.default.fileExists(atPath: (p.boardDir as NSString).appendingPathComponent("mockups/\(m)/mockup.json")) else { return nil }
+        return m
+    }
 
     /// The guide Claude follows: the copy in ~/.claude (what sessions read), else the shipped one.
     var guide: String {
@@ -130,22 +138,30 @@ struct StandardCard: View {
                         }
                         .buttonStyle(SteerButton()).foregroundStyle(done ? Brand.claude : .black)
                         .padding(.horizontal, done ? 0 : 8).padding(.vertical, done ? 0 : 4)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(done ? Color.clear : Brand.claude))
+                        .background(RoundedRectangle(cornerRadius: 9).fill(done ? Color.clear : Brand.claude))
                         .help(done ? "Already in \(p.name): Claude checks every step and fixes what is missing" : "Claude adds it to \(p.name), step by step, and puts it on To test")
                     } else {
                         Text("Open a project to install it").font(.system(size: S(10.5))).foregroundStyle(Brand.mute)
                     }
                     Spacer()
-                    Text("Claude changes: \(standard.changes.count)").font(.system(size: S(10))).foregroundStyle(Brand.mute)
-                        .help(standard.changes.joined(separator: "\n"))
+                    if done, let p = project, let m = standard.hostedMockup(in: p) {
+                        Button { model.recipesOpen = false; model.mockupOpen = MockupOpen(projectId: p.id, mockup: m) } label: {
+                            Text("Open").font(.system(size: S(11.5), weight: .semibold)).foregroundStyle(.black)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 9).fill(Brand.amber))
+                        }.buttonStyle(SteerButton()).help("See it in \(p.name)")
+                    } else {
+                        Text("Claude changes: \(standard.changes.count)").font(.system(size: S(10))).foregroundStyle(Brand.mute)
+                            .help(standard.changes.joined(separator: "\n"))
+                    }
                 }
             }
             .padding(S(12))
             .frame(maxWidth: .infinity, minHeight: S(230), alignment: .topLeading)
         }
         .background(Brand.panel2)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(hover ? Brand.amber : Brand.line))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(hover ? Brand.amber : Brand.line))
         .onHover { hover = $0 }
     }
 }
@@ -165,10 +181,12 @@ struct TagRow: View {
     }
 }
 
-/// A small pixel beach: the standard's sprite (the crab for Feedback) by the sea.
+/// A small pixel beach: the standard's sprite (the crab for Feedback, a painter's palette for Design system) by the sea.
 struct StandardCover: View {
     let icon: String?
-    private static let crab = [".c.....c.", "rr.....rr", "rr.rrr.rr", ".rrrrrrr.", "..rrrrr..", ".r.r.r.r."]
+    static let crab = [".c.....c.", "rr.....rr", "rr.rrr.rr", ".rrrrrrr.", "..rrrrr..", ".r.r.r.r."]
+    /// Design system: a palette whose paint dots take the brand colours in turn.
+    static let palette = ["..ppppp...", ".ppppppp..", "pp1pp2ppp.", "ppppppp3pp", "pp..pppppp", "pp...pp4pp", "ppp..ppppb", ".pppppppb.", "..ppppbb..", "......b..."]
     private static let lighthouse = ["..lll..", ".lllll.", "..www..", "..rrr..", "..www..", ".rrrrr.", ".wwwww.", ".rrrrr.", ".wwwww.", "rrrrrrr", "wwwwwww"]
 
     var body: some View {
@@ -188,8 +206,15 @@ struct StandardCover: View {
                 for r in 0..<2 { for x in 0..<cols where (x + ph * (r + 1) + r * 3) % 7 < 4 { dot(x, sea + r * 2, (r == 0 ? Brand.blue : Brand.line2).opacity(0.7)) } }
                 for y in (rows - 4)..<rows { for x in 0..<cols { dot(x, y, (x + y) % 5 == 0 ? Color(hex: 0x4f4229) : Color(hex: 0x6b5a3a)) } }
                 sprite(Self.lighthouse, cols - 14, rows - 15, ["l": Brand.amber, "w": Brand.cream, "r": Brand.red])
-                let walk = Int(t * 3) % max(cols - 30, 1)
-                sprite(Self.crab, 6 + walk, rows - 10, ["r": Color(hex: 0xe0533d), "c": Brand.cream])
+                if icon == "palette" {
+                    let paints = [Brand.amber, Brand.blue, Brand.green, Brand.violet, Brand.red], k = Int(t * 2)
+                    var pal: [Character: Color] = ["p": Color(hex: 0xc9a36b), "b": Brand.cream]
+                    for (i, ch) in ["1", "2", "3", "4"].enumerated() { pal[Character(ch)] = paints[(i + k) % paints.count] }
+                    sprite(Self.palette, 8, rows - 14, pal)
+                } else {
+                    let walk = Int(t * 3) % max(cols - 30, 1)
+                    sprite(Self.crab, 6 + walk, rows - 10, ["r": Color(hex: 0xe0533d), "c": Brand.cream])
+                }
             }
         }
     }

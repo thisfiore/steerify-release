@@ -161,8 +161,8 @@ struct NextStrip: View {
         }
         .padding(.leading, 10).padding(.trailing, 5)
         .frame(height: S(34))
-        .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.line))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
         .help("Next: the step that moves the project forward. The READY tab has the full list.")
     }
 
@@ -208,19 +208,11 @@ struct NextStrip: View {
         }
     }
 
+    /// The step's button: a small pixel CTA in the step's colour (design system: one pixel button for every main action).
     private func moveButton(_ s: NextPlanStep) -> some View {
-        Button(action: s.action) {
-            HStack(spacing: 5) {
-                if s.claude { ClaudeSpark(size: S(11), color: s.kind.ink) }
-                else { PixelIcon(name: s.kind == .ship ? "boat" : "play", size: S(9)).foregroundStyle(s.kind.ink) }
-                Text(s.button).font(.system(size: S(11.5), weight: .bold))
-            }
-            .foregroundStyle(s.kind.ink)
-            .padding(.horizontal, 11).frame(height: S(24))
-            .background(RoundedRectangle(cornerRadius: 5).fill(s.kind.color))
-        }
-        .buttonStyle(SteerButton())
-        .fixedSize()
+        PixelCTA(title: s.button, color: s.kind.color, small: true,
+                 icon: s.claude ? "claude" : s.kind == .ship ? "boat" : s.kind == .test ? "test" : "play", ink: s.kind.ink, action: s.action)
+            .fixedSize()
     }
 
     private func allClear(_ r: NextRecap) -> some View {
@@ -232,8 +224,8 @@ struct NextStrip: View {
         }
         .padding(.horizontal, 10)
         .frame(height: S(30))
-        .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel.opacity(0.6)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.line.opacity(0.7)))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line.opacity(0.7)))
     }
 }
 

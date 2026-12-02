@@ -146,8 +146,8 @@ struct MenuBarPanel: View {
                 }
                 .foregroundStyle(Brand.amber)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 9).fill(Brand.amberDim))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.amber.opacity(0.45), lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 12).fill(Brand.amberDim))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.amber.opacity(0.45), lineWidth: 1))
             }
             .buttonStyle(SteerButton())
             .help("A fix, a tweak, a feature, a question. \(GlobalHotKey.label) opens it from any app.")
@@ -168,7 +168,7 @@ struct MenuBarPanel: View {
                     Text(step.reason).font(.system(size: 11)).foregroundStyle(Color(hex: 0x1a1200).opacity(0.75)).lineLimit(1)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Brand.amber))
+                .background(RoundedRectangle(cornerRadius: 14).fill(Brand.amber))
             }.buttonStyle(SteerButton())
         }
     }
@@ -214,7 +214,7 @@ struct MenuBarPanel: View {
                         Text(n == 0 ? "all clear" : "\(n) for you").font(.system(size: 11)).foregroundStyle(n == 0 ? Brand.mute : Brand.amber)
                     }
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Brand.panel))
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
                 }.buttonStyle(SteerButton())
             }
         }
@@ -229,7 +229,7 @@ struct MenuBarPanel: View {
                 Button { go { model.newSession(.claude) } } label: {
                     HStack(spacing: 6) { ClaudeSpark(size: 12); Text("Guided").font(.system(size: 12)); Text("⌘T").font(.system(size: 10, design: .monospaced)).opacity(0.6) }
                         .foregroundStyle(Brand.claude).frame(maxWidth: .infinity).padding(.vertical, 6)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(Brand.panel))
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
                 }.buttonStyle(SteerButton()).help("Guided session with Claude (⌘T)")
             }
             HStack {
@@ -247,7 +247,7 @@ struct MenuBarPanel: View {
                 if let key { Text(key).font(.system(size: 10, design: .monospaced)).opacity(0.6) }
             }
             .foregroundStyle(Brand.cream).frame(maxWidth: .infinity).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Brand.panel))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
         }.buttonStyle(SteerButton()).help(help + (key.map { " (\($0))" } ?? ""))
     }
 
@@ -298,6 +298,6 @@ struct MenuSessionRow: View {
             Text(word).font(.system(size: 10.5)).foregroundStyle(c).lineLimit(1)
         }
         .padding(.horizontal, 9).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Brand.panel))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
     }
 }

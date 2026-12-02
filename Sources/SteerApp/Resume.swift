@@ -111,6 +111,26 @@ struct ResumeChapters: View {
         }
     }
 
+    @ViewBuilder private func resumeButton(_ c: ChapterResume, live: TerminalSession?, hero: Bool) -> some View {
+        if hero {
+            PixelCTA(title: live == nil ? "Resume chapter" : "Back to it", subtitle: live == nil ? "Claude checks the state, then the next step" : "its session is open") {
+                if let live { model.selectedSession[project.id] = live.id } else { model.resumeChapter(c, in: project) }
+            }
+        } else {
+            ClaudeButton(title: live == nil ? "Resume chapter" : "Back to its session") {
+                if let live { model.selectedSession[project.id] = live.id } else { model.resumeChapter(c, in: project) }
+            }
+        }
+    }
+
+    private func roadmapLink(_ c: ChapterResume) -> some View {
+        Button("Open on the roadmap") {
+            if let first = model.board(for: project).roadmap.first(where: { $0.track == c.track && $0.status != "done" }) {
+                model.focusItem(projectId: project.id, ref: "road:" + first.id)
+            }
+        }.buttonStyle(SteerButton()).font(.system(size: S(11))).foregroundStyle(Brand.mute)
+    }
+
     private func card(_ c: ChapterResume, hero: Bool) -> some View {
         let live = model.sessions.first { $0.projectId == project.id && $0.covers("track:" + BoardFiles.slug(c.track)) && $0.running }
         return VStack(alignment: .leading, spacing: 10) {
@@ -139,27 +159,15 @@ struct ResumeChapters: View {
                     }
                 }
             }
-            HStack {
-                if hero {
-                    PixelCTA(title: live == nil ? "Resume chapter" : "Back to it", subtitle: live == nil ? "Claude checks the state, then the next step" : "its session is open") {
-                        if let live { model.selectedSession[project.id] = live.id } else { model.resumeChapter(c, in: project) }
-                    }
-                } else {
-                    ClaudeButton(title: live == nil ? "Resume chapter" : "Back to its session") {
-                        if let live { model.selectedSession[project.id] = live.id } else { model.resumeChapter(c, in: project) }
-                    }
-                }
-                Spacer()
-                Button("Open on the roadmap") {
-                    if let first = model.board(for: project).roadmap.first(where: { $0.track == c.track && $0.status != "done" }) {
-                        model.focusItem(projectId: project.id, ref: "road:" + first.id)
-                    }
-                }.buttonStyle(SteerButton()).font(.system(size: S(11))).foregroundStyle(Brand.mute)
+            // Narrow column (the session panel): the link goes under the button, so its label is never cut ("RESUME CH…").
+            ViewThatFits(in: .horizontal) {
+                HStack { resumeButton(c, live: live, hero: hero).fixedSize(); Spacer(); roadmapLink(c) }
+                VStack(alignment: .leading, spacing: 6) { resumeButton(c, live: live, hero: hero); roadmapLink(c) }
             }
         }
         .padding(hero ? 16 : 12)
-        .background(RoundedRectangle(cornerRadius: 12).fill(hero ? Brand.panel2 : Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(hero ? Brand.amber.opacity(0.4) : Brand.line))
+        .background(RoundedRectangle(cornerRadius: 16).fill(hero ? Brand.panel2 : Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(hero ? Brand.amber.opacity(0.4) : Brand.line))
     }
 }
 

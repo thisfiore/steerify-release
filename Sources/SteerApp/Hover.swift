@@ -25,7 +25,7 @@ struct Clickable: ViewModifier {
     @State private var hover = false
     func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: 6).fill(tint && hover ? Color.white.opacity(0.05) : .clear))
+            .background(RoundedRectangle(cornerRadius: 9).fill(tint && hover ? Color.white.opacity(0.05) : .clear))
             .contentShape(Rectangle())
             .pointerStyle(.link)
             .onHover { hover = $0 }
@@ -68,17 +68,19 @@ struct ClaudeButton: View {
     var large = false
     let action: () -> Void
     var body: some View {
-        let r: CGFloat = large ? 8 : 6
+        // Pixel style (design system: one pixel button family): stepped corners, monospaced caps; outlined unless prominent.
+        let px: CGFloat = large ? 3 : 2
         Button(action: action) {
-            HStack(spacing: large ? 7 : 6) {
-                ClaudeSpark(size: S(large ? 13.5 : 12), color: prominent ? .white : Brand.claude)
-                Text(title).font(.system(size: S(large ? 13.5 : 11.5), weight: large ? .bold : .semibold))
+            HStack(spacing: large ? 8 : 6) {
+                ClaudeSpark(size: S(large ? 13.5 : 11.5), color: prominent ? .white : Brand.claude)
+                Text(title.uppercased()).font(.system(size: S(large ? 13 : 10.5), weight: .heavy, design: .monospaced)).tracking(large ? 1.1 : 0.7)
+                    .lineLimit(1)
             }
             .frame(maxWidth: large ? .infinity : nil)
             .foregroundStyle(prominent ? Color.white : Brand.claude)
-            .padding(.horizontal, 10).padding(.vertical, large ? 9 : 5)
-            .background(RoundedRectangle(cornerRadius: r).fill(prominent ? Brand.claude : Brand.claude.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: r).stroke(Brand.claude.opacity(prominent ? 1 : 0.55)))
+            .padding(.horizontal, large ? 14 : 10).padding(.vertical, large ? 10 : 6)
+            .background(PixelBox(step: px).fill(prominent ? Brand.claude : Brand.claude.opacity(0.1)))
+            .overlay(PixelBox(step: px).stroke(Brand.claude.opacity(prominent ? 1 : 0.6), lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(SteerButton())
@@ -150,6 +152,36 @@ private struct PixelCTAStyle: ButtonStyle {
             .pointerStyle(.link)
             .animation(.easeOut(duration: 0.08), value: pressed)
         }
+    }
+}
+
+/// The secondary button of the pixel family: same stepped corners and monospaced caps as PixelCTA, outlined,
+/// no fill and no shadow (Consolidate, Discuss, Cancel-level actions next to a PixelCTA).
+struct PixelGhost: View {
+    let title: String
+    var icon: String? = nil            // a PixelIcon name
+    var symbol: String? = nil          // or an SF Symbol
+    var color: Color = Brand.cream
+    var stroke: Color = Brand.line2
+    var large = false
+    var badge: Int? = nil
+    var body: some View {
+        HStack(spacing: 6) {
+            if let icon { PixelIcon(name: icon, size: S(large ? 11 : 9)) }
+            if let symbol { Image(systemName: symbol).font(.system(size: S(large ? 12 : 10.5), weight: .semibold)) }
+            if !title.isEmpty {
+                Text(title.uppercased()).font(.system(size: S(large ? 13 : 10.5), weight: .heavy, design: .monospaced)).tracking(large ? 1.1 : 0.7).lineLimit(1)
+            }
+            if let badge, badge > 0 {
+                Text("\(badge)").font(.system(size: S(9.5), weight: .heavy, design: .monospaced)).foregroundStyle(Color(hex: 0x1a1200))
+                    .padding(.horizontal, 4).background(PixelBox(step: 1).fill(Brand.amber))
+            }
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, large ? 14 : 10).padding(.vertical, large ? 10 : 6)
+        .background(PixelBox(step: large ? 3 : 2).fill(Color.white.opacity(0.02)))
+        .overlay(PixelBox(step: large ? 3 : 2).stroke(stroke, lineWidth: 1))
+        .contentShape(Rectangle())
     }
 }
 

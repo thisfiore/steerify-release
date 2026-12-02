@@ -153,8 +153,8 @@ struct AnswerComposer: View {
             TextEditor(text: $text)
                 .font(.system(size: S(12.5))).scrollContentBackground(.hidden)
                 .padding(6).frame(minHeight: S(70), maxHeight: S(160))
-                .background(RoundedRectangle(cornerRadius: 6).fill(Brand.bg))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.line2))
+                .background(RoundedRectangle(cornerRadius: 9).fill(Brand.bg))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line2))
             let wait = model.liveWait(r, in: project)
             HStack(spacing: 8) {
                 if r.answerWhenLive != nil {
@@ -197,8 +197,8 @@ struct AnswerComposer: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel2))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.line))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel2))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
     }
 }
 
@@ -218,8 +218,8 @@ struct AnswersWaiting: View {
                 ForEach(waiting) { AnswerComposer(project: project, r: $0).id($0.id + ($0.answerDraft ?? "")) }
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel.opacity(0.6)))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0xc4a7ff).opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel.opacity(0.6)))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(hex: 0xc4a7ff).opacity(0.35)))
             .padding(.bottom, 8)
         }
     }

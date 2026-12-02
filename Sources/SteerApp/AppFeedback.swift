@@ -255,8 +255,8 @@ private struct KindScene: View {
             }
         }
         .frame(height: 104)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x0b0d12)))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x0b0d12)))
         .accessibilityHidden(true)
     }
 }
@@ -310,8 +310,8 @@ private struct BottleScene: View {
             }
         }
         .frame(height: 120)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x0b0d12)))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x0b0d12)))
         .accessibilityHidden(true)
     }
 }
@@ -389,8 +389,8 @@ private struct FeedbackSheet: View {
         }
         .padding(18)
         .frame(width: 580)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line2))
+        .background(RoundedRectangle(cornerRadius: 22).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.line2))
         .shadow(color: .black.opacity(0.6), radius: 30, y: 12)
         .onExitCommand { if phase != .sending { fb.close() } }
         .onAppear {
@@ -438,8 +438,8 @@ private struct FeedbackSheet: View {
             Text(kind.hint).font(.system(size: S(12))).foregroundStyle(Brand.mute).fixedSize(horizontal: false, vertical: true)
             TextField(kind.titlePrompt, text: $title)
                 .textFieldStyle(.plain).font(.system(size: S(13.5), weight: .medium)).foregroundStyle(Brand.cream)
-                .padding(9).background(RoundedRectangle(cornerRadius: 7).fill(Brand.panel2))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(focused ? kind.color.opacity(0.6) : Brand.line2))
+                .padding(9).background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(focused ? kind.color.opacity(0.6) : Brand.line2))
                 .focused($focused)
                 .onSubmit { if canSend { send() } }
             ZStack(alignment: .topLeading) {
@@ -451,8 +451,8 @@ private struct FeedbackSheet: View {
                     .scrollContentBackground(.hidden).padding(6)
             }
             .frame(height: 78)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Brand.panel2))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Brand.line2))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line2))
             attached
             if let failure {
                 Text("Not sent: \(failure)").font(.system(size: S(11.5))).foregroundStyle(Brand.red)
@@ -496,7 +496,7 @@ private struct FeedbackSheet: View {
             }
         }
         .padding(10)
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Brand.line2, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Brand.line2, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
     }
     private func small(_ p: String, _ b: Binding<String>) -> some View {
         TextField(p, text: b).textFieldStyle(.plain).font(.system(size: S(11.5))).foregroundStyle(Brand.cream)

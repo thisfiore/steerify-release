@@ -1,0 +1,543 @@
+{
+  "name": "Steerify Pixel",
+  "version": 1,
+  "about": "Dark canvas, rounded cards, warm ink, amber for your turn, pixel art for labels, icons and scenes.",
+  "source": [
+    "Sources/SteerApp/BoardViews.swift → enum Brand, LabelFont, PixelIcon",
+    "fonts/Silkscreen-*.ttf"
+  ],
+  "colors": {
+    "canvas": {
+      "value": "#000000",
+      "use": "Window canvas behind the rounded cards",
+      "code": "Brand.canvas"
+    },
+    "bg": {
+      "value": "#07080a",
+      "use": "Card background (board, sessions)",
+      "code": "Brand.bg"
+    },
+    "panel": {
+      "value": "#111318",
+      "use": "Inner cards, rows",
+      "code": "Brand.panel"
+    },
+    "panel2": {
+      "value": "#171a20",
+      "use": "Raised / hovered inner cards",
+      "code": "Brand.panel2"
+    },
+    "line": {
+      "value": "#23262e",
+      "use": "Hairlines, card borders",
+      "code": "Brand.line"
+    },
+    "line2": {
+      "value": "#343944",
+      "use": "Stronger borders, inputs",
+      "code": "Brand.line2"
+    },
+    "ink": {
+      "value": "#ece8dc",
+      "use": "Body text",
+      "code": "Brand.ink"
+    },
+    "mute": {
+      "value": "#8f8a7d",
+      "use": "Secondary text, captions",
+      "code": "Brand.mute"
+    },
+    "cream": {
+      "value": "#f2e8cf",
+      "use": "Headlines, pixel highlights",
+      "code": "Brand.cream"
+    },
+    "white": {
+      "value": "#ffffff",
+      "use": "Card titles"
+    },
+    "amber": {
+      "value": "#ffb020",
+      "use": "Primary action, choices, your attention",
+      "code": "Brand.amber"
+    },
+    "amber-dim": {
+      "value": "#2a2110",
+      "use": "Amber backgrounds (selected, tags)",
+      "code": "Brand.amberDim"
+    },
+    "amber-ink": {
+      "value": "#1a1200",
+      "use": "Text on amber buttons"
+    },
+    "green": {
+      "value": "#4ade80",
+      "use": "Done, OK, roadmap",
+      "code": "Brand.green"
+    },
+    "red": {
+      "value": "#f87171",
+      "use": "Broken, errors",
+      "code": "Brand.red"
+    },
+    "blue": {
+      "value": "#8fb0ff",
+      "use": "To test, links",
+      "code": "Brand.blue"
+    },
+    "violet": {
+      "value": "#c4a7ff",
+      "use": "Your turn, requirements",
+      "code": "Brand.violet"
+    },
+    "claude": {
+      "value": "#d97757",
+      "use": "Claude, release"
+    }
+  },
+  "aliases": {
+    "tab-test": "blue",
+    "tab-choice": "amber",
+    "tab-req": "violet",
+    "tab-road": "green",
+    "tab-release": "claude"
+  },
+  "radii": {
+    "canvas": {
+      "value": 18,
+      "use": "Big cards on the canvas (board, sessions, modals)",
+      "code": "Brand.cardRadius"
+    },
+    "card": {
+      "value": 9,
+      "use": "Inner cards"
+    },
+    "btn": {
+      "value": 6,
+      "use": "Buttons, inputs"
+    },
+    "pill": {
+      "value": 3,
+      "use": "Tags, pills"
+    }
+  },
+  "fonts": {
+    "font": {
+      "value": "-apple-system,BlinkMacSystemFont,\"SF Pro Text\",system-ui,sans-serif",
+      "use": "Body, titles"
+    },
+    "mono": {
+      "value": "ui-monospace,\"SF Mono\",Menlo,monospace",
+      "use": "Terminals, ids, code"
+    },
+    "pixel": {
+      "value": "\"Silkscreen\",ui-monospace,monospace",
+      "use": "Labels in caps, only 8 / 12 / 16 pt",
+      "code": "Brand.label()",
+      "file": "fonts/Silkscreen-Regular.ttf"
+    }
+  },
+  "spacing": [
+    2,
+    4,
+    6,
+    8,
+    12,
+    16,
+    24
+  ],
+  "components": [
+    {
+      "name": "Primary",
+      "group": "Buttons",
+      "demo": "<span class=\"btn primary\">+ Request</span>",
+      "use": "One per view: the main action",
+      "file": "Sources/SteerApp/Hover.swift",
+      "kit": "btn primary"
+    },
+    {
+      "name": "Secondary",
+      "group": "Buttons",
+      "demo": "<span class=\"btn\">Open</span>",
+      "use": "Other actions",
+      "kit": "btn"
+    },
+    {
+      "name": "Claude",
+      "group": "Buttons",
+      "demo": "<span class=\"btn claude\">Do it with Claude</span>",
+      "use": "Starts or talks to a session",
+      "kit": "btn claude"
+    },
+    {
+      "name": "Claude solid",
+      "group": "Buttons",
+      "demo": "<span class=\"btn claude solid\">Start</span>",
+      "use": "Start a session now",
+      "kit": "btn claude solid"
+    },
+    {
+      "name": "Big",
+      "group": "Buttons",
+      "demo": "<span class=\"btn big primary\" style=\"width:180px\">Choose A</span>",
+      "use": "Decisive action in a sheet",
+      "kit": "btn big"
+    },
+    {
+      "name": "Ghost · link",
+      "group": "Buttons",
+      "demo": "<span class=\"btn ghost\">Later</span><span class=\"link\">Open it live</span>",
+      "use": "Quiet actions",
+      "kit": "btn ghost / link"
+    },
+    {
+      "name": "Verdicts",
+      "group": "Buttons",
+      "demo": "<div class=\"verdicts\"><span class=\"btn ok\">OK</span><span class=\"btn refine\">Refine</span><span class=\"btn broken\">Broken</span></div>",
+      "use": "A To test verdict",
+      "file": "Sources/SteerApp/BoardViews.swift",
+      "kit": "verdicts"
+    },
+    {
+      "name": "Pills",
+      "group": "Tags",
+      "demo": "<div class=\"row wrap\" style=\"width:200px;justify-content:center\"><span class=\"pill blue\">to test</span><span class=\"pill amber\">refine</span><span class=\"pill green\">ok</span><span class=\"pill red\">broken</span><span class=\"pill violet\">req</span><span class=\"pill claude\">claude</span></div>",
+      "use": "State of an item, pixel caps",
+      "kit": "pill"
+    },
+    {
+      "name": "Chip",
+      "group": "Tags",
+      "demo": "<span class=\"chip\">live</span>",
+      "use": "A running session",
+      "kit": "chip"
+    },
+    {
+      "name": "Dots",
+      "group": "Tags",
+      "demo": "<div class=\"row\"><span class=\"dot green\"></span><span class=\"dot amber\"></span><span class=\"dot blue\"></span><span class=\"dot red\"></span><span class=\"dot\"></span></div>",
+      "use": "Status in lists",
+      "kit": "dot"
+    },
+    {
+      "name": "Input",
+      "group": "Fields",
+      "demo": "<div class=\"input\" style=\"width:200px\">Note for Claude…</div>",
+      "use": "Notes, search",
+      "kit": "input"
+    },
+    {
+      "name": "Search",
+      "group": "Fields",
+      "demo": "<div class=\"input\" style=\"width:200px\">⌘K  Search</div>",
+      "use": "Palette, filters",
+      "file": "Sources/SteerApp/Palette.swift",
+      "kit": "input"
+    },
+    {
+      "name": "Card",
+      "group": "Surfaces",
+      "demo": "<div class=\"card\" style=\"width:170px\"><span class=\"title\">Card</span><span class=\"small mute\">v2 · mac</span></div>",
+      "use": "Inner card on a panel",
+      "kit": "card"
+    },
+    {
+      "name": "Card · focus",
+      "group": "Surfaces",
+      "demo": "<div class=\"card hl\" style=\"width:170px\"><span class=\"title\">Needs you</span><span class=\"small mute\">amber border</span></div>",
+      "use": "The one card that needs you",
+      "kit": "card hl"
+    },
+    {
+      "name": "Option",
+      "group": "Surfaces",
+      "demo": "<div class=\"option on\" style=\"width:150px\"><div class=\"shot\" style=\"font-size:22px\">A</div><div class=\"row\"><span class=\"letter\">A</span><span class=\"small grow\">Inline</span><span class=\"pill blue\">rec</span></div></div>",
+      "use": "A choice option",
+      "file": "Sources/SteerApp/Decide.swift",
+      "kit": "option"
+    },
+    {
+      "name": "Tabs",
+      "group": "Navigation",
+      "demo": "<div class=\"tabs\" style=\"width:230px;gap:12px;padding:0 6px\"><div class=\"tab test on\">TEST <span class=\"n\">3</span></div><div class=\"tab choice\">CHOICES</div><div class=\"tab road\">ROAD</div></div>",
+      "use": "Board tabs, one colour each",
+      "file": "Sources/SteerApp/BoardViews.swift",
+      "kit": "tabs / tab"
+    },
+    {
+      "name": "Sidebar item",
+      "group": "Navigation",
+      "demo": "<div class=\"sidebar\" style=\"border:0;width:180px;padding:0\"><div class=\"item on\"><span class=\"dot green\"></span><span class=\"grow\">Steerify</span><span class=\"tiny mute\">4</span></div><div class=\"item\"><span class=\"dot\"></span><span class=\"grow\">Blink</span></div></div>",
+      "use": "Projects, sessions",
+      "kit": "sidebar .item"
+    },
+    {
+      "name": "Key result",
+      "group": "Roadmap",
+      "demo": "<div style=\"width:200px\"><div class=\"bar\"><i style=\"width:60%\"></i></div><div class=\"kr\"><span class=\"dot green\"></span><span class=\"grow small\">Export button</span><span class=\"pill green\">done</span></div></div>",
+      "use": "A chapter's progress + rows",
+      "file": "Sources/SteerApp/Views.swift",
+      "kit": "bar / kr"
+    },
+    {
+      "name": "Toast card",
+      "group": "Feedback",
+      "demo": "<div style=\"display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:8px 10px 8px 8px\"><div style=\"width:48px;height:34px;border-radius:8px;background:#0d1016;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;color:var(--blue);font-size:15px\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 9 9\" fill=\"var(--blue)\" shape-rendering=\"crispEdges\"><rect x=\"4\" y=\"0\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"1\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"1\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\"/></svg></div><div style=\"display:flex;flex-direction:column;gap:1px\"><span style=\"font:12px var(--pixel);letter-spacing:1px;color:var(--blue)\">DELIVERED</span><span style=\"font-size:13px;font-weight:600;color:var(--white)\">Plug-in icons</span></div><span style=\"width:22px;height:22px;border-radius:6px;background:var(--amber);color:#1a1200;display:inline-flex;align-items:center;justify-content:center;font-weight:800\">→</span></div>",
+      "use": "Kind scene, verb, ≤ 4 words, →",
+      "file": "Sources/SteerApp/ToastCard.swift",
+      "kit": "toast"
+    },
+    {
+      "name": "Terminal",
+      "group": "Feedback",
+      "demo": "<div class=\"terminal\" style=\"border:1px solid var(--line);border-radius:8px;width:200px;height:70px\"><span class=\"p\">✳</span> Building…\n<span class=\"d\">swift build</span>\n✓ done</div>",
+      "use": "Claude sessions, processes",
+      "file": "Sources/SteerApp/TerminalOverlay.swift",
+      "kit": "terminal"
+    },
+    {
+      "name": "Icon button",
+      "group": "Plug-ins",
+      "use": "A plug-in in the tab bar",
+      "demo": "<div class=\"row\" style=\"gap:10px\"><span class=\"ib\"><svg width=\"18\" height=\"12\" viewBox=\"0 0 9 6\" shape-rendering=\"crispEdges\"><rect x=\"1\" y=\"0\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/><rect x=\"7\" y=\"0\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/><rect x=\"0\" y=\"1\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"7\" y=\"1\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"8\" y=\"1\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#e0533d\"/></svg><span class=\"cnt\">2</span></span><span class=\"ib on\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 10 10\" shape-rendering=\"crispEdges\"><rect x=\"2\" y=\"0\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"3\" y=\"0\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"0\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"0\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"0\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"2\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"3\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"2\" y=\"2\" width=\"1\" height=\"1\" fill=\"var(--amber)\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"var(--blue)\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"0\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"var(--green)\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"0\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"0\" y=\"5\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"var(--violet)\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/><rect x=\"6\" y=\"9\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/></svg></span><span class=\"ib add\" style=\"color:var(--mute)\">+</span></div>",
+      "file": "Sources/SteerApp/PluginBar.swift"
+    },
+    {
+      "name": "Popover menu",
+      "group": "Plug-ins",
+      "use": "A plug-in's actions",
+      "demo": "<div class=\"pop\" style=\"width:190px;padding:8px\"><div class=\"pi on\"><svg width=\"18\" height=\"12\" viewBox=\"0 0 9 6\" shape-rendering=\"crispEdges\"><rect x=\"1\" y=\"0\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/><rect x=\"7\" y=\"0\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/><rect x=\"0\" y=\"1\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"7\" y=\"1\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"8\" y=\"1\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#e0533d\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#e0533d\"/></svg><span class=\"grow\">Feedback</span><span class=\"pill red\">2</span></div><div class=\"pi\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 10 10\" shape-rendering=\"crispEdges\"><rect x=\"2\" y=\"0\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"3\" y=\"0\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"0\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"0\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"0\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"2\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"3\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"1\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"2\" y=\"2\" width=\"1\" height=\"1\" fill=\"var(--amber)\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"var(--blue)\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"0\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"var(--green)\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"0\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"0\" y=\"5\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"var(--violet)\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#c9a36b\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/><rect x=\"6\" y=\"9\" width=\"1\" height=\"1\" fill=\"var(--cream)\"/></svg><span class=\"grow\">Design system</span></div></div>",
+      "file": "Sources/SteerApp/PluginBar.swift"
+    }
+  ],
+  "pictures": [],
+  "icons": {
+    "size": 9,
+    "from": "Sources/SteerApp/BoardViews.swift → PixelIcon.maps",
+    "colors": {
+      "test": "blue",
+      "choice": "amber",
+      "req": "violet",
+      "road": "green",
+      "ship": "claude",
+      "rocket": "claude",
+      "task": "cream",
+      "claude": "claude",
+      "check": "green"
+    },
+    "maps": {
+      "test": ["#########", "#.......#", "#......##", "#.....#.#", "##...#..#", "#.#.#...#", "#..#....#", "#.......#", "#########"],
+      "choice": ["#.......#", "#.......#", ".#.....#.", "..#...#..", "...#.#...", "....#....", "....#....", "....#....", "....#...."],
+      "req": [".#######.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.##..#.", ".#.....#.", ".#######."],
+      "road": [".#.......", ".######..", ".#######.", ".######..", ".#.......", ".#.......", ".#.......", ".#.......", "###......"],
+      "term": ["#########", "#.......#", "#.#.....#", "#..#....#", "#.#..##.#", "#.......#", "#########", ".........", "........."],
+      "play": [".#.......", ".##......", ".###.....", ".####....", ".#####...", ".####....", ".###.....", ".##......", ".#......."],
+      "task": ["..####...", ".#....#.#", "#......##", "#.....###", "#........", "#.......#", "#.......#", ".#.....#.", "..#####.."],
+      "ship": ["....#....", "...###...", "..#####..", "....#....", "....#....", "#########", ".#######.", "..#####..", "........."],
+      "rocket": ["......###", ".....####", "....#..#.", "...#####.", ".######..", "..####...", ".#.##....", "#.#......", "#........"],
+      "boat": ["....#....", "....##...", "....###..", "....####.", "....#####", "....#....", "#########", ".#######.", "..#####.."],
+      "plus": [".........", "....#....", "....#....", "....#....", ".#######.", "....#....", "....#....", "....#....", "........."],
+      "claude": ["....#....", ".#..#..#.", "..#.#.#..", "...###...", "#########", "...###...", "..#.#.#..", ".#..#..#.", "....#...."],
+      "update": ["..#####..", ".#.....#.", "#.......#", "#.....###", "#......#.", "###......", ".#.....#.", "..#.....#", "..#####.."],
+      "check": [".........", "........#", ".......##", "#.....##.", "##...##..", ".##.##...", "..###....", "...#.....", "........."],
+      "phone": ["..#####..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#.#.#..", "..#####.."]
+    }
+  },
+  "css": "design/components.css",
+  "patterns": [
+    {
+      "name": "Empty → one next step",
+      "group": "Guide",
+      "rule": "Empty says why + one action",
+      "file": "Sources/SteerApp/EmptyTabs.swift",
+      "flow": [
+        {
+          "t": "Empty",
+          "c": ""
+        },
+        {
+          "t": "1 next step",
+          "c": "amber"
+        },
+        {
+          "t": "Full",
+          "c": "green"
+        }
+      ],
+      "do": "<div class=\"x-c\"><span class=\"small mute\">Nothing to test</span><span class=\"btn primary\">+ Request</span></div>",
+      "dont": "<div class=\"x-c\"><span class=\"small mute\">No items.</span></div>"
+    },
+    {
+      "name": "One amber action",
+      "group": "Guide",
+      "rule": "One primary button per view",
+      "flow": [
+        {
+          "t": "View",
+          "c": ""
+        },
+        {
+          "t": "1 amber",
+          "c": "amber"
+        },
+        {
+          "t": "Clear next",
+          "c": "green"
+        }
+      ],
+      "do": "<div class=\"x-c\"><div class=\"row\"><span class=\"btn\">Later</span><span class=\"btn primary\">Ship</span></div></div>",
+      "dont": "<div class=\"x-c\"><div class=\"row\"><span class=\"btn primary\">Ship</span><span class=\"btn primary\">Test</span><span class=\"btn primary\">Edit</span></div></div>"
+    },
+    {
+      "name": "Ask on the board",
+      "group": "Guide",
+      "rule": "Questions are choices with pictures",
+      "file": "Sources/SteerApp/Decide.swift",
+      "flow": [
+        {
+          "t": "Question",
+          "c": ""
+        },
+        {
+          "t": "Choice",
+          "c": "amber"
+        },
+        {
+          "t": "Pick",
+          "c": "green"
+        }
+      ],
+      "do": "<div class=\"x-c\" style=\"flex-direction:row;gap:6px;padding:26px 10px 8px\"><div class=\"option on\" style=\"flex:1\"><div class=\"shot\" style=\"font-size:14px\">A</div></div><div class=\"option\" style=\"flex:1\"><div class=\"shot\" style=\"font-size:14px\">B</div></div></div>",
+      "dont": "<div class=\"terminal\" style=\"position:absolute;inset:26px 8px 8px;border-radius:6px;font-size:9px\">Which one do you want?<br>A) … B) … C) …</div>"
+    },
+    {
+      "name": "Done → toast with a jump",
+      "group": "Feedback",
+      "rule": "Bottom left, verb + 4 words",
+      "file": "Sources/SteerApp/ToastCard.swift",
+      "flow": [
+        {
+          "t": "Claude acts",
+          "c": ""
+        },
+        {
+          "t": "Toast",
+          "c": "amber"
+        },
+        {
+          "t": "Jump",
+          "c": "blue"
+        }
+      ],
+      "do": "<div class=\"x-c\" style=\"align-items:flex-start;justify-content:flex-end;padding:0 0 8px 8px\"><div style=\"display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:5px 6px\"><div style=\"width:30px;height:24px;border-radius:8px;background:#0d1016;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;color:var(--blue);font-size:15px\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 9 9\" fill=\"var(--blue)\" shape-rendering=\"crispEdges\"><rect x=\"4\" y=\"0\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"1\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"1\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\"/></svg></div><div style=\"display:flex;flex-direction:column;gap:1px\"><span style=\"font:8px var(--pixel);letter-spacing:1px;color:var(--blue)\">DELIVERED</span><span style=\"font-size:10.5px;font-weight:600;color:var(--white)\">Plug-in icons</span></div><span style=\"width:22px;height:22px;border-radius:6px;background:var(--amber);color:#1a1200;display:inline-flex;align-items:center;justify-content:center;font-weight:800\">→</span></div></div>",
+      "dont": "<div class=\"x-c\"><span style=\"font-size:9.5px;background:#1b1e25;border:1px solid rgba(217,119,87,.5);border-radius:99px;padding:3px 8px;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis\">✳ Delivered “Plug-ins in the tab bar, left of the phone” to To test</span></div>"
+    },
+    {
+      "name": "Countdown before auto",
+      "group": "Feedback",
+      "rule": "Auto actions wait, with Cancel",
+      "file": "Sources/SteerApp/AutoConsolidate.swift",
+      "flow": [
+        {
+          "t": "Auto step",
+          "c": ""
+        },
+        {
+          "t": "10 s · Now / Cancel",
+          "c": "amber"
+        },
+        {
+          "t": "Runs",
+          "c": "green"
+        }
+      ],
+      "do": "<div class=\"x-c\"><span class=\"small\">Updating in <b class=\"amber\">8</b></span><div class=\"row\"><span class=\"btn primary\">Now</span><span class=\"btn\">Cancel</span></div></div>",
+      "dont": "<div class=\"x-c\"><span class=\"small mute\">Updated 12 items.</span><span class=\"tiny mute\">(no way back)</span></div>"
+    },
+    {
+      "name": "State = colour + icon",
+      "group": "Feedback",
+      "rule": "Never colour alone, never text alone",
+      "flow": [
+        {
+          "t": "State",
+          "c": ""
+        },
+        {
+          "t": "Colour",
+          "c": "amber"
+        },
+        {
+          "t": "+ icon",
+          "c": "green"
+        }
+      ],
+      "do": "<div class=\"x-c\"><div class=\"row\"><span class=\"pill green\">✓ ok</span><span class=\"pill red\">✕ broken</span></div></div>",
+      "dont": "<div class=\"x-c\"><div class=\"row\"><span class=\"dot green\"></span><span class=\"dot red\"></span><span class=\"small mute\">?</span></div></div>"
+    },
+    {
+      "name": "Verdict in one click",
+      "group": "Input",
+      "rule": "One click, note optional",
+      "file": "Sources/SteerApp/BoardViews.swift",
+      "flow": [
+        {
+          "t": "Item",
+          "c": ""
+        },
+        {
+          "t": "OK · Refine · Broken",
+          "c": "amber"
+        },
+        {
+          "t": "Note?",
+          "c": ""
+        }
+      ],
+      "do": "<div class=\"x-c\"><div class=\"verdicts\" style=\"transform:scale(.82)\"><span class=\"btn ok\">OK</span><span class=\"btn refine\">Refine</span><span class=\"btn broken\">Broken</span></div></div>",
+      "dont": "<div class=\"x-c\"><div class=\"col\" style=\"gap:4px;width:150px\"><div class=\"input\" style=\"padding:3px 6px;font-size:10px\">Status ▾</div><div class=\"input\" style=\"padding:3px 6px;font-size:10px\">Reason *</div><span class=\"btn\" style=\"align-self:flex-end\">Submit</span></div></div>"
+    },
+    {
+      "name": "Show the result",
+      "group": "Input",
+      "rule": "Options show what you'd see",
+      "flow": [
+        {
+          "t": "Options",
+          "c": ""
+        },
+        {
+          "t": "Picture each",
+          "c": "amber"
+        },
+        {
+          "t": "Compare by eye",
+          "c": "green"
+        }
+      ],
+      "do": "<div class=\"x-c\" style=\"flex-direction:row;gap:6px;padding:26px 10px 8px\"><div class=\"shot\" style=\"flex:1;font-size:12px;background:var(--panel2)\">▤</div><div class=\"shot\" style=\"flex:1;font-size:12px;background:var(--panel2)\">▦</div></div>",
+      "dont": "<div class=\"x-c\"><div class=\"card\" style=\"padding:6px;font-size:9.5px;width:150px\">Option A uses a side panel that slides…</div></div>"
+    },
+    {
+      "name": "Short label, detail on hover",
+      "group": "Input",
+      "rule": "Labels ≤ 3 words, details hover",
+      "flow": [
+        {
+          "t": "Label",
+          "c": ""
+        },
+        {
+          "t": "Hover",
+          "c": "amber"
+        },
+        {
+          "t": "Detail",
+          "c": "blue"
+        }
+      ],
+      "do": "<div class=\"x-c\"><span class=\"btn\">Ship</span><span class=\"tiny mute\" style=\"border:1px solid var(--line2);border-radius:4px;padding:2px 5px\">Push + deploy main</span></div>",
+      "dont": "<div class=\"x-c\"><span class=\"btn\" style=\"font-size:9px;white-space:normal;width:150px\">Push all commits to main and deploy</span></div>"
+    }
+  ]
+}

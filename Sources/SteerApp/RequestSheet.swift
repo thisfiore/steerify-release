@@ -78,8 +78,9 @@ struct RequestSheet: View {
                 if images.isEmpty { history }   // a picture to mark takes its room
             }
             .padding(16)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x14161b)))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(dropping ? Brand.amber : Brand.line2, lineWidth: dropping ? 2 : 1))
+            .modalBanner(.ready, fade: Color(hex: 0x14161b), radius: Brand.modalRadius)
+            .background(RoundedRectangle(cornerRadius: Brand.modalRadius).fill(Color(hex: 0x14161b)))
+            .overlay(RoundedRectangle(cornerRadius: Brand.modalRadius).stroke(dropping ? Brand.amber : Brand.line2, lineWidth: dropping ? 2 : 1))
             .shadow(color: .black.opacity(0.6), radius: 30, y: 12)
             .frame(width: 720)
             .padding(.top, 50)
@@ -178,8 +179,8 @@ struct RequestSheet: View {
                     .font(.system(size: S(14))).foregroundStyle(Brand.mute).padding(.horizontal, 11).padding(.vertical, 6).allowsHitTesting(false)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x0d0f13)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(focused ? Brand.amber.opacity(0.6) : Brand.line2))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x0d0f13)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(focused ? Brand.amber.opacity(0.6) : Brand.line2))
     }
 
     private var attachments: some View {
@@ -273,15 +274,16 @@ struct RequestSheet: View {
             Text(nextLine).font(.system(size: S(11))).foregroundStyle(Brand.ink.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(kind.color.opacity(0.5)))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(kind.color.opacity(0.5)))
     }
 
     private var nextLine: String {
         switch kind {
         case .fix: return "Filed now as a key result of “\(RequestLog.fixesChapter)”" + (chapter.map { ", linked to “\($0)”" } ?? "") + ". Claude checks the code, fixes it and puts it in To test."
         case .refine: return "Filed now as a key result of “\(RequestLog.fixesChapter)”" + (chapter.map { ", linked to “\($0)”" } ?? "") + ". Claude makes the change and puts it in To test."
-        case .feature: return "Claude checks the code and drafts a chapter (objective, key results, requirements, choices). Nothing lands on the roadmap without your OK."
+        case .feature: return chapter.map { "Claude adds key results to “\($0)” (and choices if needed). A new chapter only if it turns out to be its own topic: pick “No chapter” above to ask for one." }
+            ?? "Claude checks the code and drafts a chapter (objective, key results, requirements, choices). Nothing lands on the roadmap without your OK."
         case .task: return "Not code: Claude sets it up on the Tasks tab (outcome, checks, once or on a schedule), runs it and hands you the result to check."
         case .question: return "Claude reads the code and turns it into a choice with options and mockups, on the Choices tab."
         }
@@ -293,7 +295,7 @@ struct RequestSheet: View {
             Spacer()
             Button { send(fileOnly: true) } label: {
                 Text("Just file it").font(.system(size: S(11.5), weight: .semibold)).foregroundStyle(Brand.cream)
-                    .padding(.horizontal, 10).padding(.vertical, 5).overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.line2))
+                    .padding(.horizontal, 10).padding(.vertical, 5).overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line2))
             }
             .buttonStyle(SteerButton()).disabled(empty)
             .help("Saved and filed, no session (start it later from Recent requests)")

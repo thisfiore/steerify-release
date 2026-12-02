@@ -305,7 +305,7 @@ struct OnboardingHost: View {
                 }
                 .fill(Color.black.opacity(0.5), style: FillStyle(eoFill: true))
                 .allowsHitTesting(false)
-                RoundedRectangle(cornerRadius: 8).stroke(pulse ? Brand.cream : Brand.amber, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 12).stroke(pulse ? Brand.cream : Brand.amber, lineWidth: 2)
                     .frame(width: rect.width + 12, height: rect.height + 12)
                     .position(x: rect.midX, y: rect.midY)
                     .allowsHitTesting(false)
@@ -381,8 +381,8 @@ struct OnbRequestTip: View {
                 }
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Brand.amberDim))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.amber.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .background(RoundedRectangle(cornerRadius: 12).fill(Brand.amberDim))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.amber.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         }
     }
 }

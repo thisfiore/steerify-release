@@ -1,0 +1,22 @@
+{
+ "id": "design-system",
+ "name": "Design system",
+ "line": "Your project's look written once, in the repo: every Claude session designs, prototypes and builds with it.",
+ "category": "Design",
+ "tags": ["design system", "tokens", "components", "UI", "prototypes", "library"],
+ "icon": "palette",
+ "youGet": [
+  "A visual gallery: colours, type, components, UX patterns",
+  "Prototypes and mockups in your real look, always",
+  "New designs use it; new pieces join it",
+  "Or start from a library system (Steerify Pixel first)"
+ ],
+ "changes": [
+  "A design/ folder in the repo (design.json, components.css, DESIGN.md)",
+  "The board kit + gallery, made from design/",
+  "A short pointer in the repo's CLAUDE.md (if it has one)"
+ ],
+ "steps": ["Find", "Write design/", "Kit", "Sessions", "Check"],
+ "installed": "design.system",
+ "mockup": "design-system"
+}

@@ -2,6 +2,28 @@
 
 Every Steerify release, newest first. Downloads: https://github.com/thisfiore/steerify-release/releases · with pictures: https://steerify.dev/releases.html
 
+## 0.5.29 · 2026-12-02
+
+### In the app
+
+- **Modals: pixel header + pixel main button** — Every modal opens on pixel art · Main button is a pixel button · Same look as Bug squash
+- **Pixel button for every main action** — Every main button: pixel CTA · Secondary: outlined pixel twin · Claude buttons: pixel corners · Labels never cut
+- **Black canvas, rounded cards and tabs** — No line under the top bar · Active tab line edge to edge · Black canvas, rounded cards · Bigger radius: cards, modals
+- **Roadmap: Now / Next / Saved / Shipped, no Requirements tab** — Roadmap in Now, Next, Saved, Shipped · Shipped folds by week, one line each · Requirements tab gone: rules in chapter · Feature requests join their chapter
+- **Choice note: wraps and grows** — Note wraps to new lines · Box grows up to 6 lines · Return adds a line · ⌘↩ still saves
+- **Fix: reviewing stays in Open, no jump to All** — You stay in Open while reviewing · Background jumps wait while you work · Toast still offers the jump
+- **Focus zoom: a bit less, never blurry** — More room around the feature · Never zooms past real pixels · Small pictures stay whole, sharp
+- **Active tab: soft tint** — Active tab: soft colour tint · No outline, no pixel corners · Tabs aligned with the board · 1 px more canvas padding
+- **Your pick always reaches its session, and you see it** — Picks reach their session, even after restart · Closed session reopens with your pick · Session row: 'Got your pick' · Hover a card: its session lights up
+- **UX patterns: scheme + do / don't in the design system** — UX patterns in the gallery · Scheme on top, do / don't · 9 patterns from Steerify · New behaviour = NEW pattern
+- **Recap: a banner in the terminal, not a floating card** — Recap flush with terminal top · Edge to edge, square · Amber edge, hairline below
+- **Design system standard: visual gallery, easy to open** — ⌘K › Design system opens it · Open on the Standards card · Gallery: 8 screens, little text · New pieces join it, marked NEW
+- **Update button + Ready colour** — Update: violet, Jolly Roger icon · Ready tab: teal
+
+### On the iPhone
+
+- **iPhone: clean switch between projects** — Old project never shows through · Pixel loader fills the page · New name shows at once · Badges and search reset
+
 ## 0.5.28 · 2026-11-28
 
 ### In the app

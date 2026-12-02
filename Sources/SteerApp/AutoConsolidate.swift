@@ -107,7 +107,7 @@ struct AutoConsolidateBar: View {
         VStack(alignment: .leading, spacing: 8) {
             PierCountdown(left: left, total: Self.seconds, buoys: ps.count, still: reduceMotion)
                 .frame(maxWidth: .infinity).frame(height: S(78))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: 9))
             HStack(spacing: 12) {
                 CountRing(left: left, total: Self.seconds, still: reduceMotion)
                 VStack(alignment: .leading, spacing: 2) {
@@ -117,8 +117,8 @@ struct AutoConsolidateBar: View {
                         .font(.system(size: S(11))).foregroundStyle(Brand.mute)
                 }
                 Spacer()
-                Button("Cancel") { cancel() }
-                .buttonStyle(SteerButton()).font(.system(size: S(12), weight: .semibold)).foregroundStyle(Brand.cream)
+                Button { cancel() } label: { PixelGhost(title: "Cancel") }
+                .buttonStyle(SteerButton())
                 .keyboardShortcut(.cancelAction)
                 ActionButton(title: "Now", icon: "test", primary: true) { apply(ps) }
             }
@@ -126,8 +126,8 @@ struct AutoConsolidateBar: View {
             if ps.count > 5 { Text("+ \(ps.count - 5) more").font(.system(size: S(11))).foregroundStyle(Brand.mute) }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.amber.opacity(0.45)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.amber.opacity(0.45)))
     }
 
     private func quietLine(_ ps: [RoadProposal]) -> some View {
@@ -138,7 +138,7 @@ struct AutoConsolidateBar: View {
             Spacer()
             ActionButton(title: "Consolidate all", icon: "test", primary: true) { apply(ps) }
         }
-        .padding(10).background(RoundedRectangle(cornerRadius: 8).fill(Brand.amberDim.opacity(0.7)))
+        .padding(10).background(RoundedRectangle(cornerRadius: 12).fill(Brand.amberDim.opacity(0.7)))
     }
 
     // MARK: done
@@ -147,7 +147,7 @@ struct AutoConsolidateBar: View {
         VStack(spacing: 10) {
             BuoyVoyage(buoys: applied.count, still: reduceMotion)
                 .frame(maxWidth: S(760)).aspectRatio(96.0 / 30.0, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: 9))
             Text("\(applied.count) key result\(applied.count == 1 ? "" : "s") moved forward")
                 .font(.system(size: S(19), weight: .heavy)).foregroundStyle(Brand.cream)
             VStack(alignment: .leading, spacing: 5) {
@@ -164,8 +164,8 @@ struct AutoConsolidateBar: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.green.opacity(0.4)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.green.opacity(0.4)))
     }
 }
 

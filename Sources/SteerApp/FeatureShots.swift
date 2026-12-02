@@ -221,12 +221,12 @@ struct FeatureThumbs: View {
             ForEach(Array(pics.prefix(2).enumerated()), id: \.offset) { i, p in
                 BoardImage(dir: board.project.boardDir, path: p.pic.path, height: S(36), focus: p.pic.focus) { open(pics, i) }
                     .frame(width: S(58))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(tint.opacity(0.55), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(tint.opacity(0.55), lineWidth: 1))
                     .overlay {
                         if i == 1 && pics.count > 2 {
                             Text("+\(pics.count - 2)").font(.system(size: S(11), weight: .bold)).foregroundStyle(.white)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(.black.opacity(0.55)))
+                                .background(RoundedRectangle(cornerRadius: 9).fill(.black.opacity(0.55)))
                                 .allowsHitTesting(false)
                         }
                     }

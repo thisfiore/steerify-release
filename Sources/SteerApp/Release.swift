@@ -130,19 +130,26 @@ struct ReleaseScreen: View {
     private var ready: [ShipItem] { board.ships.filter { board.goesInRelease($0) } }
 
     var body: some View {
+        let setup = project.release == nil || editing
+        VStack(spacing: 0) {
+        // The page header stays put while the cards scroll under it (request r261128-112248).
+        if !setup {
+            header.padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 10)
+                .overlay(alignment: .bottom) { Rectangle().fill(Brand.line).frame(height: 1) }
+        }
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if project.release == nil || editing {
+                if setup {
                     ReleaseSetup(project: project, done: { editing = false; model.reloadBoard() })
                 } else {
-                    header
                     ReleaseProducts(board: board, project: project)
                     readyCard
                     envCard
                     gitCard
                 }
             }
-            .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 12)
+            .padding(.horizontal, 12).padding(.top, setup ? 14 : 12).padding(.bottom, 12)
+        }
         }
         .task(id: project.release) { await loadGit(); await model.checkLive(project) }
         // A deploy finished, a live check found a new version, items turned live: show it now.

@@ -30,14 +30,23 @@ struct ContentView: View {
                 // in live on the left with Claude on the right; then the normal board (Setup.swift).
                 SetupGate(board: b) {
                     VStack(spacing: 0) {
-                        TabBar(board: b, tab: $boardTab).id(p.id).background(Brand.bg)
+                        TabBar(board: b, tab: $boardTab).id(p.id).background(Brand.canvas)
                         MenuBarHiddenStrip()
                         BoardTerminalSplit { BoardScreen(board: b).id(p.id) } right: { TerminalPane(project: p) }
                     }
+                    .background(Brand.canvas)
+                    // Notifications: a card at the bottom left of the board, never over the terminal (choice toast-look B).
+                    .overlay(alignment: .bottomLeading) {
+                        if let t = model.toast {
+                            ToastCard(toast: t).padding(.leading, Brand.canvasGap + 16).padding(.bottom, Brand.canvasGap + 16)
+                                .transition(.move(edge: .bottom).combined(with: .opacity)).id(t.id)
+                        }
+                    }
+                    .animation(.easeOut(duration: 0.25), value: model.toast)
                     // After setup: the pixel mate points at the real Resume / + Request (Onboarding.swift).
                     .overlayPreferenceValue(OnbAnchorKey.self) { OnboardingHost(board: b, anchors: $0).id(p.id) }
                 } live: {
-                    BoardTerminalSplit { SetupLive(board: b).id(p.id) } right: { TerminalPane(project: p) }
+                    BoardTerminalSplit { SetupLive(board: b).id(p.id) } right: { TerminalPane(project: p) }.padding(.top, Brand.canvasGap).background(Brand.canvas)
                 } welcome: {
                     // A project started from a recipe opens on its checklist instead (Recipes.swift).
                     if let r = Recipe.of(p) { RecipeModal(board: b, recipe: r).id(p.id) } else { SetupModal(board: b).id(p.id) }
@@ -65,8 +74,8 @@ struct ContentView: View {
                         ZStack {
                             Color.black.opacity(0.55).ignoresSafeArea().onTapGesture { model.pairingProjectId = nil }
                             PairingModal(project: pp)
-                                .background(RoundedRectangle(cornerRadius: 14).fill(Brand.bg))
-                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line2))
+                                .background(RoundedRectangle(cornerRadius: 22).fill(Brand.bg))
+                                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.line2))
                                 .onExitCommand { model.pairingProjectId = nil }
                         }
                     }
@@ -190,7 +199,7 @@ struct Sidebar: View {
                 .foregroundStyle(selected ? Color(hex: 0xffd27a) : Brand.ink)
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Brand.amberDim : .clear))
+                .background(RoundedRectangle(cornerRadius: 9).fill(selected ? Brand.amberDim : .clear))
                 .contentShape(Rectangle())
         }.buttonStyle(SteerButton())
     }
@@ -383,7 +392,7 @@ struct TabChip: View {
                 .buttonStyle(SteerButton()).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 9).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Color(nsColor: Theme.terminalBg) : .clear))
+        .background(RoundedRectangle(cornerRadius: 9).fill(selected ? Color(nsColor: Theme.terminalBg) : .clear))
         .foregroundStyle(selected ? .primary : .secondary)
         .clickable(tint: !selected)
         .onTapGesture(perform: select)
@@ -422,7 +431,7 @@ struct EmptyTerminals: View {
                                 Image(systemName: "arrow.right").font(.system(size: S(12), weight: .bold)).foregroundStyle(.white)
                             }
                             .padding(12)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.claude))
+                            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.claude))
                         }
                         .buttonStyle(SteerButton())
                         .help("Starts a Claude session on it, in the right repo, already briefed")
@@ -442,7 +451,7 @@ struct EmptyTerminals: View {
                                 ClaudeButton(title: "Resume") { model.resume(l, projectId: project.id) }
                             }
                             .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel))
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel))
                         }
                     }
 
@@ -497,7 +506,7 @@ struct EmptyTerminals: View {
         .menuStyle(.borderlessButton).fixedSize()
         .foregroundStyle(Brand.cream)
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.line2))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line2))
         .pointerStyle(.link)
     }
 
@@ -573,40 +582,6 @@ struct TerminalHost: NSViewRepresentable {
 
 
 /// "Delivered v2 · Soul 2 bench  [Open]" — messages from Claude sessions (Steerify MCP) and the app.
-struct ToastView: View {
-    @EnvironmentObject var model: AppModel
-    let toast: AppModel.Toast
-    /// Compact: one line, sized to sit in the tab bar (top right, above the sessions) instead of over the terminal.
-    var compact = false
-    var body: some View {
-        HStack(spacing: 10) {
-            ClaudeSpark(size: S(13))
-            // About another project: its icon + name, so you know it is not this one (you stay here).
-            if let pid = toast.projectId, pid != model.selectedProjectId, let p = model.projects.first(where: { $0.id == pid }) {
-                PixelAvatar(name: p.name, size: S(14), projectId: p.id)
-                Text(p.name).font(.system(size: S(12.5), weight: .semibold)).foregroundStyle(Brand.cream).lineLimit(1)
-            }
-            Text(toast.message).font(.system(size: S(12.5), weight: .medium)).foregroundStyle(Brand.ink)
-                .lineLimit(compact ? 1 : 2).truncationMode(.tail).help(toast.message)
-            if let undo = toast.undo {
-                Button("Undo") { undo(); model.toast = nil }
-                    .buttonStyle(SteerButton()).font(.system(size: S(12), weight: .semibold)).foregroundStyle(Brand.amber)
-            }
-            if let ref = toast.ref, let pid = toast.projectId {
-                Button("Open") { model.openCombo(projectId: pid, ref: ref, startNew: false); model.toast = nil }
-                    .buttonStyle(SteerButton()).font(.system(size: S(12), weight: .semibold)).foregroundStyle(Brand.amber)
-            }
-            Button { model.toast = nil } label: { Image(systemName: "xmark").font(.system(size: S(9), weight: .bold)) }
-                .buttonStyle(SteerButton()).foregroundStyle(Brand.mute)
-        }
-        .padding(.horizontal, compact ? 12 : 14).padding(.vertical, compact ? 5 : 10)
-        .background(Capsule().fill(Color(hex: 0x1b1e25)))
-        .overlay(Capsule().stroke(Brand.claude.opacity(0.5)))
-        .shadow(color: .black.opacity(compact ? 0.25 : 0.5), radius: compact ? 6 : 16, y: compact ? 2 : 6)
-    }
-}
-
-
 /// Top-left: wheel + the current project (pixel avatar, name ▾). Opens the project card and the switcher.
 struct ProjectSwitcher: View {
     @EnvironmentObject var model: AppModel
@@ -655,7 +630,7 @@ struct ProjectSwitcher: View {
                                     if i < 9 { Text("⌥⌘\(i + 1)").font(.system(size: S(10))).foregroundStyle(Brand.mute) }
                                 }
                                 .padding(.horizontal, 8).padding(.vertical, 5)
-                                .background(RoundedRectangle(cornerRadius: 7).fill(q.id == p.id ? Brand.amberDim : .clear))
+                                .background(RoundedRectangle(cornerRadius: 10).fill(q.id == p.id ? Brand.amberDim : .clear))
                                 .contentShape(Rectangle())
                             }.buttonStyle(SteerButton())
                         }
@@ -684,7 +659,8 @@ struct RestartToUpdate: View {
     @State private var hovering = false
     var body: some View {
         let up = AppUpdater.shared
-        PixelCTA(title: "Update", color: Brand.green, small: true, icon: "update", ink: Color(hex: 0x05210f)) { model.confirmRestartForUpdate() }
+        // Violet = your turn, Jolly Roger icon (choices update-color A + update-icon B).
+        PixelCTA(title: "Update", color: Brand.violet, small: true, icon: "jolly", ink: Color(hex: 0x1b1030)) { model.confirmRestartForUpdate() }
         .help(up.readyVersion == nil ? "A new build of Steerify is ready (⌥⌘R). Your sessions come back: Claude conversations resume with their history." : "")
         .onHover { h in
             hovering = h

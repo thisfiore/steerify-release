@@ -284,8 +284,8 @@ struct PermissionRow: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 9).fill(Brand.panel2))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel2))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
     }
 }
 
@@ -294,11 +294,12 @@ struct PermButtonLabel: View {
     let text: String
     let primary: Bool
     var body: some View {
-        Text(text).font(.system(size: 12, weight: .semibold))
+        // Pixel family (stepped corners, monospaced caps), drawn so it renders in pictures too.
+        Text(text.uppercased()).font(.system(size: 11, weight: .heavy, design: .monospaced)).tracking(0.7)
             .foregroundStyle(primary ? Color(hex: 0x1a1200) : Brand.cream)
-            .padding(.horizontal, 11).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 6).fill(primary ? Brand.amber : Color.clear))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(primary ? Brand.amber : Brand.line2))
+            .padding(.horizontal, 11).padding(.vertical, 6)
+            .background(PixelBox(step: 2).fill(primary ? Brand.amber : Color.clear))
+            .overlay(PixelBox(step: 2).stroke(primary ? Brand.amber : Brand.line2))
             .contentShape(Rectangle())
     }
 }
@@ -313,8 +314,8 @@ struct PermissionSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             PermissionHarbour(states: store.states)
                 .frame(height: 112)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Brand.bg))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .background(RoundedRectangle(cornerRadius: 14).fill(Brand.bg))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
             Text(missing == 0 ? "Steerify is all set" : "Steerify needs \(missing) thing\(missing == 1 ? "" : "s") from macOS")
                 .font(.system(size: 17, weight: .bold)).foregroundStyle(Brand.cream)
             Text("For Steerify and the Claude sessions inside it: macOS counts what a session does as Steerify. One click each; you can change them later in Settings › Permissions.")
@@ -374,7 +375,7 @@ private struct PermissionShotView: View {
         let missing = Permission.allCases.filter { states[$0] != .on }.count
         VStack(alignment: .leading, spacing: 12) {
             PermissionHarbour(states: states).frame(height: 112)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Brand.bg)).clipShape(RoundedRectangle(cornerRadius: 10))
+                .background(RoundedRectangle(cornerRadius: 14).fill(Brand.bg)).clipShape(RoundedRectangle(cornerRadius: 14))
             Text(missing == 0 ? "Steerify is all set" : "Steerify needs \(missing) things from macOS")
                 .font(.system(size: 17, weight: .bold)).foregroundStyle(Brand.cream)
             Text("For Steerify and the Claude sessions inside it: macOS counts what a session does as Steerify. One click each; you can change them later in Settings › Permissions.")

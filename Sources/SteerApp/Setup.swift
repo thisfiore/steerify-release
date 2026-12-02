@@ -168,7 +168,7 @@ struct SetupModal: View {
         ZStack {
             // The window behind, dimmed: a few empty board rows so it reads as "your board, still empty".
             VStack(spacing: S(12)) {
-                ForEach(0..<5, id: \.self) { _ in RoundedRectangle(cornerRadius: 10).fill(Brand.panel).frame(height: S(64)) }
+                ForEach(0..<5, id: \.self) { _ in RoundedRectangle(cornerRadius: 14).fill(Brand.panel).frame(height: S(64)) }
                 Spacer()
             }
             .padding(S(24)).opacity(0.35).blur(radius: 1.5)
@@ -187,16 +187,7 @@ struct SetupModal: View {
                     .font(.system(size: S(13.5))).foregroundStyle(Brand.mute).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Button(action: setSail) {
-                    HStack(spacing: S(8)) {
-                        ClaudeSpark(size: S(15), color: .white)
-                        Text(started ? "Resume setup with Claude" : "Set up with Claude").font(.system(size: S(16), weight: .semibold))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, S(26)).padding(.vertical, S(12))
-                    .background(RoundedRectangle(cornerRadius: 9).fill(Brand.claude))
-                }
-                .buttonStyle(SteerButton())
+                PixelCTA(title: started ? "Resume setup with Claude" : "Set up with Claude", color: Brand.claude, icon: "claude", action: setSail)
                 .keyboardShortcut(.defaultAction)
                 .help("Starts a Claude Code session: /steerify init")
 
@@ -224,8 +215,8 @@ struct SetupModal: View {
             }
             .frame(width: S(560))
             .background(Brand.panel)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line2))
+            .clipShape(RoundedRectangle(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).stroke(Brand.line2))
             .shadow(color: .black.opacity(0.7), radius: 40, y: 20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -307,8 +298,8 @@ struct SetupLive: View {
                             .font(.system(size: S(12))).foregroundStyle(Brand.ink).lineLimit(2)
                     }
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line))
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
@@ -339,8 +330,8 @@ struct SetupLive: View {
                         }
                     }
                     .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.green.opacity(0.5)))
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.green.opacity(0.5)))
                 }
                 if drafts.isEmpty {
                     skeleton(board.requirements.isEmpty ? "Requirements: drafting after your answers…" : "Requirements: \(board.requirements.count) drafted")
@@ -356,7 +347,7 @@ struct SetupLive: View {
     private func skeleton(_ t: String) -> some View {
         Text(t).font(.system(size: S(12))).foregroundStyle(Brand.mute)
             .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: S(44), alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Brand.line2, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Brand.line2, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
     }
 }
 
@@ -443,8 +434,8 @@ struct SetupVoyage: View {
             .padding(S(12))
         }
         .background(Brand.panel)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(stalled ? Brand.claude.opacity(0.7) : Brand.line))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(stalled ? Brand.claude.opacity(0.7) : Brand.line))
     }
 
     /// The waiting ping goes out at once; if it already went (and Claude stopped anyway), say it again directly.
@@ -492,8 +483,8 @@ struct SetupSendBar: View {
                 }
             }
             .padding(S(14))
-            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.claude.opacity(0.10)))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.amber.opacity(0.8), lineWidth: 1.5))
+            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.claude.opacity(0.10)))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.amber.opacity(0.8), lineWidth: 1.5))
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }

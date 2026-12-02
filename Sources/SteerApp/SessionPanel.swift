@@ -122,6 +122,8 @@ struct SessionChip2: View {
     let close: () -> Void
     @State private var hover = false
     @State private var renaming = false
+    @ObservedObject private var link = HoverLink.shared
+    @State private var flash = false
 
     var body: some View {
         let outlook = model.outlook(session)
@@ -193,6 +195,7 @@ struct SessionChip2: View {
                         .lineLimit(vertical && outlook?.isDone == false ? 3 : 1).fixedSize(horizontal: false, vertical: true)
                 }
                 ProcessFlag(session: session)
+                PingFlag(session: session)
             }
             if vertical { Spacer(minLength: 4) }
             if !vertical, let turn { turnButton(turn) }
@@ -213,8 +216,18 @@ struct SessionChip2: View {
         }
         .padding(.horizontal, 10).padding(.vertical, vertical ? 8 : 5)
         .frame(maxWidth: vertical ? .infinity : nil, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 7).fill(selected ? Brand.panel2 : hover ? Color.white.opacity(0.04) : .clear))
-        .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? (wrapped ? Brand.mute : tone).opacity(0.5) : .clear))
+        .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Brand.panel2 : hover ? Color.white.opacity(0.04) : .clear))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? (wrapped ? Brand.mute : tone).opacity(0.5) : .clear))
+        // The card under the pointer belongs to this session; or your pick just reached it (a short green glow).
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.amber, lineWidth: 2).opacity(link.ids.contains(session.id) ? 1 : 0))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.green, lineWidth: 2).opacity(flash ? 1 : 0))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.amber.opacity(link.ids.contains(session.id) ? 0.10 : 0)))
+        .animation(.easeOut(duration: 0.12), value: link.ids.contains(session.id))
+        .onChange(of: session.pinged) { _, p in
+            guard p != nil else { return }
+            withAnimation(.easeOut(duration: 0.25)) { flash = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { withAnimation(.easeOut(duration: 0.6)) { flash = false } }
+        }
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture(perform: select)
@@ -225,12 +238,8 @@ struct SessionChip2: View {
 
     /// A session stuck on warming up: start it again, same chat (StuckStart.swift).
     private var restartButton: some View {
-        Button { model.restartStuck(session) } label: {
-            Label("Restart", systemImage: "arrow.clockwise").font(.system(size: S(10.5), weight: .semibold))
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Capsule().fill(Brand.amber)).foregroundStyle(Color.black)
-        }
-        .buttonStyle(SteerButton()).pointerStyle(.link).help("Start this session again, on the same chat")
+        PixelCTA(title: "Restart", small: true, icon: "update") { model.restartStuck(session) }
+        .help("Start this session again, on the same chat")
     }
 
     /// Right-click: rename and pin (kept for the conversation, shared with the iPhone).

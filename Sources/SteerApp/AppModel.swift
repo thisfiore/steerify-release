@@ -160,6 +160,7 @@ final class AppModel: ObservableObject {
         startGitHubInbox()
         startRelay()
         startBoardPublish()
+        UserActivity.start()
     }
 
     func sessionsChanged() {
@@ -516,7 +517,9 @@ final class AppModel: ObservableObject {
 
     // MARK: Sessions survive a restart
 
-    struct SavedSession: Codable { var projectId: String; var repo: String; var kind: String; var item: String?; var title: String?; var claudeId: String?; var selected: Bool; var dir: String? = nil; var status: String? = nil }
+    struct SavedSession: Codable { var projectId: String; var repo: String; var kind: String; var item: String?; var title: String?; var claudeId: String?; var selected: Bool; var dir: String? = nil; var status: String? = nil
+        /// Other items the session took on (pings, combined starts): kept across restarts, so your next pick still finds it.
+        var also: [String]? = nil }
 
     func persistSessions() {
         // Test instances never touch your sessions (`--test-persist`: they save to their own test settings, to test a restart).
@@ -524,7 +527,8 @@ final class AppModel: ObservableObject {
         // One-shot shells (a deploy: `shellCommand`) did their job; after a restart they would only be empty tabs.
         let list = sessions.filter { !$0.dry && $0.shellCommand == nil }.map { s in
             SavedSession(projectId: s.projectId, repo: s.repo.name, kind: s.kind.rawValue, item: s.item?.ref, title: s.autoTitle,
-                         claudeId: s.claudeId, selected: selectedSession[s.projectId] == s.id, dir: s.workdir, status: s.status.rawValue)
+                         claudeId: s.claudeId, selected: selectedSession[s.projectId] == s.id, dir: s.workdir, status: s.status.rawValue,
+                         also: s.alsoRefs.isEmpty ? nil : s.alsoRefs)
         }
         Prefs.store.set(try? JSONEncoder().encode(list), forKey: "openSessions")
     }
@@ -555,6 +559,7 @@ final class AppModel: ObservableObject {
             } else {
                 s = TerminalSession(project: p, repo: repo, kind: .shell, item: item)
             }
+            s.alsoRefs = saved.also ?? []
             _ = s.view
             sessions.append(s)
             if saved.selected { selectedSession[p.id] = s.id }

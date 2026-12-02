@@ -47,12 +47,7 @@ private struct BlackTitleBar: NSViewRepresentable {
             tint.autoresizingMask = [.width, .height]
             blur.addSubview(tint)
 
-            // A hairline under the bar, like the board's panel lines.
-            let line = NSView(frame: NSRect(x: 0, y: 0, width: blur.bounds.width, height: 1))
-            line.wantsLayer = true
-            line.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.07).cgColor
-            line.autoresizingMask = [.width, .maxYMargin]
-            blur.addSubview(line)
+            // No hairline under the bar: it runs straight into the black canvas (request r261128-112248).
 
             bar.addSubview(blur, positioned: .below, relativeTo: bar.subviews.first)
         }

@@ -42,7 +42,9 @@ extension AppModel {
             let mixed = b.mix(d).compactMap { m in d.options.first { $0.id == m }?.label.components(separatedBy: " · ").first }
             // "__note" = you answered with a note only (no option): show the note, never the internal id.
             let reason: String
-            if let opt = d.options.first(where: { $0.id == v.pickString }) {
+            if v.pickString == "__more" {
+                reason = "More options asked"
+            } else if let opt = d.options.first(where: { $0.id == v.pickString }) {
                 reason = "Picked " + opt.label + (mixed.isEmpty ? "" : " + mix " + mixed.joined(separator: ", "))
             } else {
                 let note = v.note.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -68,6 +70,12 @@ extension AppModel {
         get { Prefs.store.dictionary(forKey: "nudgeHandled") as? [String: String] ?? [:] }
         set { Prefs.store.set(newValue, forKey: "nudgeHandled") }
     }
+    /// Reopening closed sessions acts only on answers given after it shipped: the picks already waiting in READY
+    /// never start a wave of sessions at the first launch.
+    private var reopenSince: String {
+        if let b = Prefs.store.string(forKey: "nudgeReopenSince") { return b }
+        let now = BoardStore.now(); Prefs.store.set(now, forKey: "nudgeReopenSince"); return now
+    }
     /// Only answers given after Steerify started doing this are acted on (no surprise pings on old items).
     private var baseline: String {
         if let b = Prefs.store.string(forKey: "nudgeBaseline") { return b }
@@ -86,7 +94,12 @@ extension AppModel {
     /// straight back to it instead of waiting for Set sail.
     func originSession(for ref: String, in p: Project) -> TerminalSession? {
         guard ref.hasPrefix("choice:"), let o = board(for: p).originKey(of: ref) else { return nil }
-        return sessions.first { $0.projectId == p.id && $0.covers(o) && $0.running }
+        if let s = sessions.first(where: { $0.projectId == p.id && $0.covers(o) && $0.running }) { return s }
+        // The session lost track of its item (an older restart): the board knows which conversation worked on the
+        // origin; the live session running that conversation is the one that asked (choice build loop, 29 Nov).
+        let b = board(for: p)
+        let convs = Set(b.links.filter { $0.item == o || $0.item == ref }.map(\.claudeSession))
+        return sessions.first { $0.projectId == p.id && $0.running && $0.claudeId.map(convs.contains) == true }
     }
 
     /// Choices asked by the same origin that you have not answered yet: they are built together, so the asking session
@@ -113,6 +126,7 @@ extension AppModel {
         let base = baseline
         // Answers ready for an idle session, sent as one line per session (several picks of one request = one ping).
         var outbox: [ObjectIdentifier: (s: TerminalSession, p: Project, items: [(ref: String, title: String, reason: String, intent: Intent, at: String)])] = [:]
+        var reopen: [String: [Nudge]] = [:]     // per project + origin: picks whose asking session was closed
         for p in projects {
             for a in answers(p) where a.at > base && a.at > (done[p.id + "|" + a.ref] ?? "") {
                 let key = p.id + "|" + a.ref
@@ -146,8 +160,17 @@ extension AppModel {
                 } else if board(for: p).takenBySession(a.ref, since: a.at) {
                     continue      // a session already took this answer and ended: nothing to start, not yours to do
                 } else {
-                    let resumable = board(for: p).lastLink(a.ref).map { SessionLinks.resumable($0.claudeSession) } ?? false
-                    list.append(Nudge(projectId: p.id, ref: a.ref, title: a.title, reason: a.reason, intent: a.intent, at: a.at, kind: .noSession(resumable: resumable)))
+                    let b = board(for: p)
+                    let o = b.originKey(of: a.ref)
+                    let resumable = (b.lastLink(a.ref) ?? o.flatMap(b.lastLink)).map { SessionLinks.resumable($0.claudeSession) } ?? false
+                    let n = Nudge(projectId: p.id, ref: a.ref, title: a.title, reason: a.reason, intent: a.intent, at: a.at, kind: .noSession(resumable: resumable))
+                    // The asking session was closed: with automatic pings on, Steerify reopens its conversation with your
+                    // pick (after the same grace), instead of leaving it in READY (choice build loop, 29 Nov).
+                    if resumable && a.ref.hasPrefix("choice:") && autoPing(p) && !testCopy && a.at > reopenSince
+                        && openSiblings(of: a.ref, in: p).isEmpty {
+                        reopen[p.id + "|" + (o ?? a.ref), default: []].append(n)
+                    }
+                    list.append(n)
                 }
             }
         }
@@ -187,6 +210,7 @@ extension AppModel {
             }
             NSLog("steerify ping → \(s.title): \(line)")
             s.submit(line)
+            s.pinged = PingNote(text: items.count == 1 ? first.title : "\(items.count) answers", at: Date())
             for a in items {
                 done[p.id + "|" + a.ref] = a.at
                 if !s.covers(a.ref) {   // the session now owns it (status, later notes, resume from the item)
@@ -199,6 +223,30 @@ extension AppModel {
                 recentPings.insert(Nudge(projectId: p.id, ref: a.ref, title: a.title, reason: a.reason, intent: a.intent,
                                          at: a.at, kind: .sent(s.title)), at: 0)
             }
+            recentPings = Array(recentPings.prefix(5))
+        }
+        // Closed asking sessions: once the grace is over, one session per origin resumes with all its picks.
+        for (_, ns) in reopen {
+            guard let first = ns.first, let p = projects.first(where: { $0.id == first.projectId }),
+                  let newest = ns.map(\.at).max() else { continue }
+            let waited = -(iso.date(from: newest)?.timeIntervalSinceNow ?? -999)
+            if waited < pingDelay(p) {
+                let due = Date().addingTimeInterval(pingDelay(p) - waited + 0.5)
+                if nudgeRecheckAt.map({ $0 > due || $0 < Date() }) ?? true {
+                    nudgeRecheckAt = due
+                    DispatchQueue.main.asyncAfter(deadline: .now() + due.timeIntervalSinceNow) { [weak self] in self?.nudgeRecheckAt = nil; self?.evaluateNudges() }
+                }
+                continue
+            }
+            guard var item = ItemRef(ref: first.ref) else { continue }
+            item = BoardFiles.resolve(item, in: p)
+            NSLog("steerify reopen → \(ns.map(\.ref).joined(separator: ", "))")
+            if let s = start(projectId: p.id, item: item, intent: .build, also: ns.dropFirst().map(\.ref), focus: false) {
+                s.pinged = PingNote(text: ns.count == 1 ? first.title : "\(ns.count) answers", at: Date())
+            }
+            for n in ns { done[p.id + "|" + n.ref] = n.at }
+            list.removeAll { n in ns.contains { $0.id == n.id } }
+            recentPings.insert(Nudge(projectId: p.id, ref: first.ref, title: first.title, reason: first.reason, intent: .build, at: first.at, kind: .sent("reopened")), at: 0)
             recentPings = Array(recentPings.prefix(5))
         }
         handled = done
@@ -304,6 +352,13 @@ extension AppModel {
     /// One line for Claude when you left notes on a To test item: how many, where, and that each one is a change to make
     /// whatever you pressed (OK included). nil = no notes.
     func notesHint(_ ref: String, in p: Project) -> String? {
+        if ref.hasPrefix("choice:") {
+            // "More options": a new round of options, not a build.
+            let b = board(for: p), id = String(ref.dropFirst(7))
+            let v = b.verdict(id)
+            guard v.pickString == "__more" else { return nil }
+            return "\(ref): the user asked for MORE OPTIONS, not a build (\(v.note)). Revise this choice with ask_choice (same id, new options with prototypes and pros/cons, keep the ones the note keeps), notify, and build nothing."
+        }
         guard ref.hasPrefix("test:") else { return nil }
         let b = board(for: p)
         guard let s = b.ships.first(where: { "test:" + $0.id == ref }) else { return nil }
@@ -413,8 +468,8 @@ struct NudgeStrip: View {
                     .help("The READY tab: what to release, what to build")
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Brand.amberDim.opacity(0.55)))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Brand.amber.opacity(0.3)))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.amberDim.opacity(0.55)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.amber.opacity(0.3)))
             .contentShape(Rectangle()).onTapGesture(perform: open)
             .padding(.horizontal, 12).padding(.top, 8)
         }
@@ -468,7 +523,7 @@ struct ReadyScreen: View {
                         Spacer(minLength: 0)
                     }
                     .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel.opacity(0.6)))
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel.opacity(0.6)))
                 }
                 if let p = project, !groups.isEmpty || !rel.isEmpty || !(model.whereYouLeftOff(p).isEmpty && model.nextSteps(p).isEmpty) {
                     LeftOffSection(project: p).padding(.top, groups.isEmpty && rel.isEmpty ? 6 : 18)
@@ -531,8 +586,8 @@ struct ReadyScreen: View {
                 .help(many ? "One Claude session for all of these, briefed with every answer" : "A Claude session on it, already briefed")
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [Brand.amberDim, Brand.panel], startPoint: .leading, endPoint: .trailing)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.amber.opacity(0.45)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Brand.amberDim, Brand.panel], startPoint: .leading, endPoint: .trailing)))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.amber.opacity(0.45)))
     }
 }
 
@@ -593,8 +648,8 @@ struct ReleaseReadyCard: View {
             }
             .padding(.horizontal, 9).padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Brand.panel2))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Brand.line))
+            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line))
             ForEach(items) { s in row(s, on: !skip.contains(s.id), shipping: shipping.contains(s.id)) }
             VStack(alignment: .leading, spacing: 4) {
                 Text("RELEASE NOTE · OPTIONAL").font(Brand.label(8.5)).tracking(0.8).foregroundStyle(Brand.mute)
@@ -603,15 +658,15 @@ struct ReleaseReadyCard: View {
                     .textFieldStyle(.plain).font(.system(size: S(12))).foregroundStyle(Brand.ink)
                     .lineLimit(2...6)
                     .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Brand.bg.opacity(0.6)))
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Brand.line))
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Brand.bg.opacity(0.6)))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line))
                     .onChange(of: note) { _, v in Prefs.store.set(v, forKey: noteKey) }
             }
             .padding(.top, 2)
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [Brand.green.opacity(0.12), Brand.panel], startPoint: .leading, endPoint: .trailing)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.green.opacity(0.45)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Brand.green.opacity(0.12), Brand.panel], startPoint: .leading, endPoint: .trailing)))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.green.opacity(0.45)))
         .onAppear { if note.isEmpty { note = Prefs.store.string(forKey: noteKey) ?? "" } }
     }
 

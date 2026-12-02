@@ -131,7 +131,7 @@ struct LevelBanner: View {
         }
         .frame(height: height)
         .background(LinearGradient(colors: [Color(hex: 0x0b1020), Brand.bg], startPoint: .top, endPoint: .bottom))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
         .accessibilityHidden(true)
     }
 }
@@ -173,7 +173,7 @@ struct LevelPicker: View {
                         Button("Later", action: onLater).buttonStyle(.plain).font(.system(size: S(11.5))).foregroundStyle(Brand.mute)
                             .keyboardShortcut(.cancelAction).padding(.trailing, 6)
                     }
-                    ActionButton(title: "I'm \(pick.article) \(pick.name)", icon: "ship", primary: true) { save(); onDone?() }
+                    PixelCTA(title: "I'm \(pick.article) \(pick.name)", small: true, icon: "ship") { save(); onDone?() }
                         .keyboardShortcut(.defaultAction)
                 }
             }
@@ -213,13 +213,13 @@ struct LevelPicker: View {
                             .padding(.horizontal, 7).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: 4).fill(l.color))
                     }
                     .padding(.horizontal, 8).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Brand.bg))
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Brand.bg))
                 }
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(on ? Brand.panel2 : Brand.panel))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? l.color : Brand.line, lineWidth: on ? 2 : 1))
+            .background(RoundedRectangle(cornerRadius: 14).fill(on ? Brand.panel2 : Brand.panel))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? l.color : Brand.line, lineWidth: on ? 2 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -260,14 +260,14 @@ struct LevelPicker: View {
                         }
                     }
                     .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Brand.bg))
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Brand.bg))
                 }
                 Spacer(minLength: 0)
             }
             .padding(S(12))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Brand.panel2 : Brand.panel))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? l.color : Brand.line, lineWidth: on ? 2 : 1))
+            .background(RoundedRectangle(cornerRadius: 16).fill(on ? Brand.panel2 : Brand.panel))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? l.color : Brand.line, lineWidth: on ? 2 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -294,8 +294,8 @@ struct LevelSheet: View {
             LevelPicker(onDone: { model.levelOpen = false }, onLater: { model.levelOpen = false })
             .padding(S(22))
             .frame(width: S(900))
-            .background(RoundedRectangle(cornerRadius: 16).fill(Brand.bg))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line2))
+            .background(RoundedRectangle(cornerRadius: 24).fill(Brand.bg))
+            .overlay(RoundedRectangle(cornerRadius: 24).stroke(Brand.line2))
         }
     }
 }
@@ -362,7 +362,7 @@ struct ProjectLevelRow: View {
             }.labelsHidden().pickerStyle(.segmented).frame(width: 330)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel2))
         .onAppear { own = Level.saved(project.boardDir) }
     }
 }

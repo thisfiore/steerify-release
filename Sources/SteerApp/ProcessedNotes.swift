@@ -178,7 +178,7 @@ struct ProcessedRecap: View {
             }
         }
         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Brand.blue.opacity(0.08)))
+        .background(RoundedRectangle(cornerRadius: 9).fill(Brand.blue.opacity(0.08)))
     }
 
     static func firstWords(_ s: String, max: Int = 70) -> String {

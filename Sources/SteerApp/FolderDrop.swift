@@ -95,7 +95,7 @@ struct FolderDropTarget: ViewModifier {
             .overlay {
                 if over {
                     ZStack(alignment: .bottom) {
-                        RoundedRectangle(cornerRadius: 10).strokeBorder(Brand.amber, style: StrokeStyle(lineWidth: 3, dash: [8, 5]))
+                        RoundedRectangle(cornerRadius: 14).strokeBorder(Brand.amber, style: StrokeStyle(lineWidth: 3, dash: [8, 5]))
                         Text(model.project == nil ? "Drop the folder to start a project" : "Drop a folder: new project, or add it to \(model.project!.name)")
                             .font(.system(size: S(13), weight: .semibold)).foregroundStyle(Brand.bg)
                             .padding(.horizontal, 14).padding(.vertical, 8)
@@ -171,9 +171,10 @@ struct DropQuestionCard: View {
                 }
             }
             .padding(22)
+            .modalBanner(.road)
             .frame(width: 560)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.bg))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.amber.opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 22).fill(Brand.bg))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.amber.opacity(0.35)))
             .shadow(color: .black.opacity(0.6), radius: 30, y: 10)
         }
     }
@@ -188,8 +189,8 @@ struct DropQuestionCard: View {
             }
             .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
             .padding(14)
-            .background(RoundedRectangle(cornerRadius: 10).fill(primary ? Brand.amber.opacity(0.12) : Color.white.opacity(0.03)))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(primary ? Brand.amber : Color.white.opacity(0.12), lineWidth: primary ? 1.5 : 1))
+            .background(RoundedRectangle(cornerRadius: 14).fill(primary ? Brand.amber.opacity(0.12) : Color.white.opacity(0.03)))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(primary ? Brand.amber : Color.white.opacity(0.12), lineWidth: primary ? 1.5 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

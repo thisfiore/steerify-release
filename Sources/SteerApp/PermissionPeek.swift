@@ -87,17 +87,13 @@ struct PermissionPeekView: View {
                     .font(.system(size: S(11))).foregroundStyle(Brand.mute).lineLimit(1)
             }
             Spacer(minLength: 6)
-            Button { open = true } label: {
-                Text("Read it all").font(.system(size: S(12), weight: .semibold))
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Brand.amber)).foregroundStyle(Color(hex: 0x1a1200))
-            }
-            .buttonStyle(.plain).help("Open the whole command, scrollable and selectable")
+            PixelCTA(title: "Read it all", small: true, icon: "play") { open = true }
+            .help("Open the whole command, scrollable and selectable")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 9).fill(Color(hex: 0x171a20).opacity(0.97)))
-        .overlay(alignment: .leading) { UnevenRoundedRectangle(topLeadingRadius: 9, bottomLeadingRadius: 9).fill(Brand.amber).frame(width: 3) }
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line2))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x171a20).opacity(0.97)))
+        .overlay(alignment: .leading) { UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12).fill(Brand.amber).frame(width: 3) }
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line2))
         .shadow(color: .black.opacity(0.45), radius: 12, y: 5)
         .padding(.horizontal, 14).padding(.top, 10)
     }
@@ -127,14 +123,14 @@ struct PermissionPeekView: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .padding(10)
             }
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x0d0f12)))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.line))
+            .background(RoundedRectangle(cornerRadius: 9).fill(Color(hex: 0x0d0f12)))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line))
             Text("Answer in the terminal below: 1 Yes · 2 No · Esc cancel · Tab amend")
                 .font(.system(size: S(11))).foregroundStyle(Brand.mute)
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: 0x171a20).opacity(0.98)))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line2))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color(hex: 0x171a20).opacity(0.98)))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line2))
         .shadow(color: .black.opacity(0.5), radius: 16, y: 6)
         .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, S(150))   // the prompt stays visible below
     }

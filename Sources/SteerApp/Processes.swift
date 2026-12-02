@@ -114,7 +114,7 @@ struct ProcessRow: View {
             }
         }
         .padding(.horizontal, 6).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Color(nsColor: Theme.terminalBg) : hover ? Color.white.opacity(0.04) : .clear))
+        .background(RoundedRectangle(cornerRadius: 9).fill(selected ? Color(nsColor: Theme.terminalBg) : hover ? Color.white.opacity(0.04) : .clear))
         .foregroundStyle(selected ? Brand.cream : Brand.cream.opacity(0.8))
         .contentShape(Rectangle())
         .onHover { hover = $0 }

@@ -252,8 +252,8 @@ struct SmartTestButton: View {
             }
             .frame(maxWidth: .infinity).padding(.vertical, 8)
             .foregroundStyle(fg)
-            .background(RoundedRectangle(cornerRadius: 8).fill(bg))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(stroke, style: StrokeStyle(lineWidth: 1, dash: place == .picture ? [4, 3] : [])))
+            .background(RoundedRectangle(cornerRadius: 12).fill(bg))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(stroke, style: StrokeStyle(lineWidth: 1, dash: place == .picture ? [4, 3] : [])))
             .contentShape(Rectangle())
         }
         .buttonStyle(SteerButton())

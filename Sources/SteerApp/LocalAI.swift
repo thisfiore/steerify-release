@@ -582,7 +582,7 @@ struct ShotIssues: View {
                     }
                 }
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Brand.amberDim.opacity(0.5)))
+                .background(RoundedRectangle(cornerRadius: 9).fill(Brand.amberDim.opacity(0.5)))
             } else { Color.clear.frame(width: 1, height: 1) }
         }
         .task(id: "\(item.id)|\(item.version)|\(item.stamp)") { issues = await ShotCheck.check(item, dir: board.project.boardDir) }

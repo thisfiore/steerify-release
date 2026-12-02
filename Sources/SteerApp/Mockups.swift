@@ -106,7 +106,7 @@ struct MockupThumb: View {
         } else if let pic = MockSnapshots.shared.picture(for: BoardOption(id: screen.path, label: "", rec: false, points: [], mockHTML: nil, shot: nil, proto: screen.path), boardDir: board.project.boardDir) {
             BoardImage(dir: board.project.boardDir, path: pic, height: height, focus: cropped ? screen.focus : nil, onOpen: open)
         } else {
-            RoundedRectangle(cornerRadius: 6).fill(Brand.panel2).frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
+            RoundedRectangle(cornerRadius: 9).fill(Brand.panel2).frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
                 .overlay(ProgressView().controlSize(.small))
                 .onTapGesture(perform: open)
         }
@@ -232,8 +232,8 @@ struct MockupViewer: View {
                     }
                 }
                 .background(Brand.bg)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line2))
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line2))
                 .padding(.horizontal, 40).padding(.vertical, 28)
             } else {
                 Text("This mockup is gone from the board.").foregroundStyle(Brand.mute)
@@ -358,7 +358,7 @@ struct MockupViewer: View {
                 let r = CGRect(x: f.minX * w * k - ox, y: f.minY * h * k - oy, width: f.width * w * k, height: f.height * h * k)
                 Path { p in p.addRect(CGRect(x: 0, y: 0, width: w, height: h)); p.addRoundedRect(in: r, cornerSize: CGSize(width: 6, height: 6)) }
                     .fill(Color.black.opacity(0.45), style: FillStyle(eoFill: true)).allowsHitTesting(false)
-                RoundedRectangle(cornerRadius: 6).stroke(Brand.amber, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 9).stroke(Brand.amber, lineWidth: 2)
                     .frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY).allowsHitTesting(false)
                 Text(s.focusLabel.isEmpty ? "CHECK THIS" : s.focusLabel.uppercased())
                     .font(Brand.label(8.5)).tracking(0.7).foregroundStyle(Color(hex: 0x1a1204))
@@ -405,7 +405,7 @@ struct MockupViewer: View {
             ForEach(Array(list.enumerated()), id: \.offset) { k, s in
                 VStack(alignment: .leading, spacing: 3) {
                     MockupThumb(board: board, screen: s, height: S(58)) { open.screen = k; draft = nil }
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(k == current ? Brand.amber : .clear, lineWidth: 1.5))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(k == current ? Brand.amber : .clear, lineWidth: 1.5))
                     Text("\(k + 1) · \(s.caption)").font(.system(size: S(10))).foregroundStyle(k == current ? Brand.cream : Brand.mute).lineLimit(1)
                 }
                 .frame(width: S(s.device == "phone" ? 60 : 130))
@@ -436,7 +436,7 @@ struct MockupViewer: View {
                 Text("NOTE \(pins.count + 1) · ON THIS SCREEN").font(Brand.label(8)).tracking(0.7).foregroundStyle(Brand.amber)
                 TextField("What should change here?", text: $draftText, axis: .vertical)
                     .textFieldStyle(.plain).font(.system(size: S(12))).lineLimit(2...5)
-                    .padding(7).background(RoundedRectangle(cornerRadius: 6).fill(Brand.panel2))
+                    .padding(7).background(RoundedRectangle(cornerRadius: 9).fill(Brand.panel2))
                     .focused($draftFocused)
                     .onSubmit { saveDraft(m, list[current], v.v) }
                 HStack {
@@ -469,7 +469,7 @@ struct MockupViewer: View {
             Text("NOTE FOR CLAUDE").font(Brand.label(8)).tracking(0.7).foregroundStyle(Brand.mute)
             TextField("Anything about the whole mockup", text: $overall, axis: .vertical)
                 .textFieldStyle(.plain).font(.system(size: S(12))).lineLimit(2...4)
-                .padding(7).background(RoundedRectangle(cornerRadius: 6).fill(Brand.panel2))
+                .padding(7).background(RoundedRectangle(cornerRadius: 9).fill(Brand.panel2))
                 .onSubmit { saveOverall(m) }
             if overall != board.mockupVerdict(m).note {
                 Button("Save note") { saveOverall(m) }.buttonStyle(SteerButton()).font(.system(size: S(11.5)))

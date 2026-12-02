@@ -176,7 +176,7 @@ struct SinceYouLeftSheet: View {
                            key: brief.id)
                     .aspectRatio(190.0 / 33.0, contentMode: .fit).frame(maxWidth: .infinity)
                     .overlay(alignment: .bottom) { LinearGradient(colors: [.clear, Brand.bg], startPoint: .top, endPoint: .bottom).frame(height: S(30)) }
-                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 14, topTrailingRadius: 14))
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22))
                 header
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -187,8 +187,8 @@ struct SinceYouLeftSheet: View {
                 footer
             }
             .frame(maxWidth: 760, maxHeight: 700)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.bg))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.amber.opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 22).fill(Brand.bg))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.amber.opacity(0.35)))
             .shadow(color: .black.opacity(0.6), radius: 30, y: 10)
             .padding(30)
         }
@@ -247,8 +247,8 @@ struct SinceYouLeftSheet: View {
             }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(c.waiting ? Brand.amber.opacity(0.35) : Brand.line))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(c.waiting ? Brand.amber.opacity(0.35) : Brand.line))
     }
 
     private func firstOpen(_ c: ChapterNews) -> String? {
@@ -259,11 +259,7 @@ struct SinceYouLeftSheet: View {
         HStack {
             Text("Shown when you come back after 2 h or more").font(.system(size: S(10.5))).foregroundStyle(Brand.mute)
             Spacer()
-            Button { since.close() } label: {
-                Text("Got it").font(.system(size: S(13), weight: .bold)).foregroundStyle(Color(hex: 0x1a1200))
-                    .padding(.horizontal, 20).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Brand.amber))
-            }.buttonStyle(SteerButton()).keyboardShortcut(.cancelAction)
+            PixelCTA(title: "Got it", small: true, icon: "check") { since.close() }.keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
         .overlay(alignment: .top) { Rectangle().fill(Brand.line).frame(height: 1) }

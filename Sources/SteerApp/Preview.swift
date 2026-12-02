@@ -251,8 +251,8 @@ struct PreviewOverlay: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(10)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Brand.amberDim))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.amber.opacity(0.8)))
+                .background(RoundedRectangle(cornerRadius: 12).fill(Brand.amberDim))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.amber.opacity(0.8)))
                 .contentShape(Rectangle())
             }.buttonStyle(SteerButton()).help("Open the next one (Space on the last picture)")
         } else if walk.count > 1 {
@@ -306,12 +306,12 @@ struct PreviewOverlay: View {
                     BoardImage(dir: state.dir, path: p.img, height: max(canvasSize.height - 140, 300), onOpen: {
                         if let i = state.images.firstIndex(of: p.img) { compare = false; state.index = i }
                     })
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Brand.amber : Brand.line, lineWidth: on ? 2 : 1))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Brand.amber : Brand.line, lineWidth: on ? 2 : 1))
                     Button { choose(p.o, in: d) } label: {
                         Text(on ? "✓ Chosen" : "Choose \(DecisionCard.letter(p.o, in: d))").font(.system(size: S(12.5), weight: .bold))
                             .foregroundStyle(on ? Brand.amber : Color(hex: 0x1a1200))
                             .frame(maxWidth: 220).padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(on ? Brand.amberDim : Brand.amber))
+                            .background(RoundedRectangle(cornerRadius: 10).fill(on ? Brand.amberDim : Brand.amber))
                     }.buttonStyle(SteerButton())
                 }
                 .frame(maxWidth: .infinity)
@@ -345,7 +345,11 @@ struct PreviewOverlay: View {
         guard let r = featureRect, !whole, !userMoved, image != nil, canvasSize.width > 0 else { return }
         let fit = fitted(in: canvasSize)
         guard fit.width > 0, r.width > 0, r.height > 0 else { return }
-        let z = min(min(canvasSize.width / (r.width * fit.width), canvasSize.height / (r.height * fit.height)) * 0.94, 4)
+        // More air around the feature (0.8), and never past the picture's own pixels: a low-resolution shot zoomed
+        // further only shows blur (request: "focus zoom slightly less, we go too much on low resolution").
+        let px = CGFloat(image?.representations.first?.pixelsWide ?? 0)
+        let sharp = px > 0 ? max(1, px / (fit.width * (NSScreen.main?.backingScaleFactor ?? 2)) * 1.15) : 4
+        let z = min(min(canvasSize.width / (r.width * fit.width), canvasSize.height / (r.height * fit.height)) * 0.8, 4, sharp)
         guard z > 1.25 else { return }     // a nudge crops more than it shows: keep the whole picture
         let cx = (r.midX - 0.5) * fit.width, cy = (r.midY - 0.5) * fit.height
         zoom = z; baseZoom = z
@@ -418,8 +422,8 @@ struct PreviewOverlay: View {
                 Button { discardDraft() } label: { Image(systemName: "trash") }.foregroundStyle(Brand.mute).help("Delete this note")
             }
             .padding(12).frame(maxWidth: 620)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.amber))
+            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.amber))
             .padding(.bottom, 16)
         } else if let p = openPin {
             HStack(alignment: .top, spacing: 10) {
@@ -429,8 +433,8 @@ struct PreviewOverlay: View {
             }
             .buttonStyle(SteerButton())
             .padding(12).frame(maxWidth: 620)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line2))
+            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line2))
             .padding(.bottom, 16)
         } else if !pinMode && pins.isEmpty {
             Text("⌘-click on the picture to pin a note").font(.system(size: S(11.5))).foregroundStyle(Brand.mute).padding(.bottom, 14)
@@ -578,8 +582,8 @@ struct PreviewOverlay: View {
                         .buttonStyle(SteerButton()).foregroundStyle(Brand.mute).help("Delete this note")
                 }
                 .padding(8)
-                .background(RoundedRectangle(cornerRadius: 7).fill(on ? Brand.amberDim : Brand.panel))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(on ? Brand.amber.opacity(0.7) : Brand.line))
+                .background(RoundedRectangle(cornerRadius: 10).fill(on ? Brand.amberDim : Brand.panel))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Brand.amber.opacity(0.7) : Brand.line))
                 .contentShape(Rectangle())
                 .onTapGesture { openPin = on ? nil : p }
             }
@@ -598,16 +602,16 @@ struct PreviewOverlay: View {
                     }.buttonStyle(SteerButton())
                 }
                 .padding(10)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.amber))
+                .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.amber))
             } else {
                 Button { pinMode.toggle() } label: {
                     HStack(spacing: 6) { Image(systemName: "mappin.and.ellipse"); Text(pinMode ? "Click the picture…" : "Add a note on the picture") }
                         .font(.system(size: S(12), weight: .semibold))
                         .foregroundStyle(pinMode ? Color(hex: 0x1a1200) : Brand.amber)
                         .frame(maxWidth: .infinity).padding(.vertical, 7)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(pinMode ? Brand.amber : .clear))
-                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Brand.amber.opacity(0.8)))
+                        .background(RoundedRectangle(cornerRadius: 10).fill(pinMode ? Brand.amber : .clear))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.amber.opacity(0.8)))
                 }.buttonStyle(SteerButton()).help("N, or ⌘-click anywhere on the picture")
             }
         }
@@ -650,7 +654,7 @@ struct PreviewOverlay: View {
     }
 
     private func verdictButton(_ s: ShipItem, _ k: String, _ title: String, _ c: Color, _ pick: String?, large: Bool = false) -> some View {
-        let r: CGFloat = large ? 8 : 6
+        let r: CGFloat = large ? 12 : 9
         return Button { board.setShip(s, pick: k) } label: {
             Text(title).font(.system(size: S(large ? 13.5 : 11.5), weight: large ? .bold : .semibold))
                 .frame(maxWidth: .infinity).padding(.vertical, large ? 9 : 6)
@@ -710,7 +714,7 @@ struct PreviewOverlay: View {
                 ForEach(Array(state.images.enumerated()), id: \.offset) { i, p in
                     BoardImage(dir: state.dir, path: p, height: 54, onOpen: { state.index = i })
                         .frame(width: 86)
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(i == state.index ? Brand.amber : .clear, lineWidth: 2))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(i == state.index ? Brand.amber : .clear, lineWidth: 2))
                         .overlay(alignment: .topTrailing) {
                             let n = board.pins(state.ref).filter { $0.img == p }.count
                             if n > 0 { Text("\(n)").font(.system(size: S(9), weight: .bold)).foregroundStyle(Color(hex: 0x1a1200)).padding(.horizontal, 4).background(Brand.amber).padding(3) }

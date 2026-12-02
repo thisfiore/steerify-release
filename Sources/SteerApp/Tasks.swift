@@ -450,25 +450,30 @@ struct TasksScreen: View {
                     }
                     if !wide, open?.id == r.id {
                         TaskReportPanel(board: board, run: r, task: byId[r.task], inline: true) { closed = true }
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Brand.bg))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.line))
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Brand.bg))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
                             .padding(.top, 6)
                     }
                 }
+            }
+            VStack(spacing: 0) {
+            // The page header stays put while the list scrolls (request r261128-112248).
+            if !tasks.isEmpty {
+                HStack {
+                    Text("Things Claude does for you, with your tools and your standards. Not code: they never go on the roadmap.")
+                        .font(.system(size: S(12))).foregroundStyle(Brand.mute)
+                    Spacer()
+                    ActionButton(title: "+ Task", icon: "task") { model.requestKindSeed = .task; model.requestOpen = true }
+                        .help("Describe the outcome you want; Claude sets up the task and runs it")
+                }
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .overlay(alignment: .bottom) { Rectangle().fill(Brand.line).frame(height: 1) }
             }
             HStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         if tasks.isEmpty {
                             EmptyBoard(projectId: board.project.id, title: "NO TASKS YET", line: "Ask for an outcome, not a feature: a tutorial, a report, a weekly collection.", kind: .task)
-                        } else {
-                            HStack {
-                                Text("Things Claude does for you, with your tools and your standards. Not code: they never go on the roadmap.")
-                                    .font(.system(size: S(12))).foregroundStyle(Brand.mute)
-                                Spacer()
-                                ActionButton(title: "+ Task", icon: "task") { model.requestKindSeed = .task; model.requestOpen = true }
-                                    .help("Describe the outcome you want; Claude sets up the task and runs it")
-                            }
                         }
                         if !now.isEmpty { group("NOW") { ForEach(now) { r in row(r) } } }
                         if !check.isEmpty { group("TO CHECK") { ForEach(check) { r in row(r) } } }
@@ -487,6 +492,7 @@ struct TasksScreen: View {
                     .frame(maxWidth: .infinity)
                 }
             }
+            }
         }
         .background(Brand.bg)
     }
@@ -499,8 +505,8 @@ struct TasksScreen: View {
 
 private func taskCard<C: View>(_ hl: Color? = nil, selected: Bool = false, @ViewBuilder _ c: () -> C) -> some View {
     c().padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Brand.panel2 : Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(hl ?? (selected ? Brand.cream.opacity(0.5) : Brand.line), lineWidth: selected ? 2 : 1))
+        .background(RoundedRectangle(cornerRadius: 12).fill(selected ? Brand.panel2 : Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(hl ?? (selected ? Brand.cream.opacity(0.5) : Brand.line), lineWidth: selected ? 2 : 1))
 }
 
 private func clock(_ iso: String?) -> String {
@@ -529,7 +535,7 @@ struct RunRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 12) {
                     Text(icon).font(.system(size: S(14), weight: .bold)).frame(width: S(26), height: S(26))
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Brand.panel2)).foregroundStyle(tint ?? Brand.cream)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(Brand.panel2)).foregroundStyle(tint ?? Brand.cream)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(task?.title ?? run.task).font(.system(size: S(13.5), weight: .semibold)).foregroundStyle(Brand.cream)
                         if let rep, !rep.headline.isEmpty {
@@ -676,7 +682,7 @@ struct TaskRow: View {
         taskCard {
             HStack(alignment: .top, spacing: 12) {
                 Text(task.schedule == nil ? "▶" : "↻").font(.system(size: S(14), weight: .bold)).frame(width: S(26), height: S(26))
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Brand.panel2)).foregroundStyle(Brand.cream)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(Brand.panel2)).foregroundStyle(Brand.cream)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(task.title).font(.system(size: S(13.5), weight: .semibold)).foregroundStyle(Brand.cream)
                     Text(([task.schedule?.describe ?? "once", task.outcome] + (task.sop.map { ["follows " + $0] } ?? [])).filter { !$0.isEmpty }.joined(separator: " · "))
@@ -740,8 +746,8 @@ struct KpiTiles: View {
                 }
                 .padding(.horizontal, 10).padding(.vertical, big ? 9 : 7)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 7).fill(big ? Brand.panel : Brand.bg.opacity(0.5)))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Brand.line))
+                .background(RoundedRectangle(cornerRadius: 10).fill(big ? Brand.panel : Brand.bg.opacity(0.5)))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line))
             }
         }
     }
@@ -842,7 +848,7 @@ struct TaskReportPanel: View {
                         }
                     }
                     .padding(.horizontal, 10).padding(.vertical, 8)
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Brand.line))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line))
                 }
             }
             .padding(.horizontal, inline ? 14 : 22).padding(.vertical, inline ? 12 : 18)

@@ -181,8 +181,8 @@ struct ShipSheet: View {
                           text: $note, axis: .vertical)
                     .textFieldStyle(.plain).font(.system(size: S(12))).foregroundStyle(Brand.ink).lineLimit(2...5)
                     .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Brand.bg.opacity(0.6)))
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Brand.line))
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Brand.bg.opacity(0.6)))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line))
                     .onChange(of: note) { _, v in Prefs.store.set(v, forKey: noteKey) }
                 HStack(spacing: 10) {
                     Button("Cancel", action: close).buttonStyle(.plain).keyboardShortcut(.cancelAction)
@@ -201,9 +201,10 @@ struct ShipSheet: View {
                 }
             }
             .padding(20)
+            .modalBanner(.release, fade: Brand.panel)
             .frame(width: S(470))
-            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.green.opacity(0.6)))
+            .background(RoundedRectangle(cornerRadius: 22).fill(Brand.panel))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.green.opacity(0.6)))
             .shadow(color: .black.opacity(0.5), radius: 30, y: 10)
         }
         .task(id: product.id) {
@@ -248,7 +249,7 @@ struct ShipSheet: View {
             if let at { Text("OK " + at.formatted(.dateTime.day().month(.abbreviated))).font(.system(size: S(10.5))).foregroundStyle(Brand.mute) }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(RoundedRectangle(cornerRadius: 7).fill(me ? Brand.green.opacity(0.14) : .clear))
+        .background(RoundedRectangle(cornerRadius: 10).fill(me ? Brand.green.opacity(0.14) : .clear))
     }
 }
 
@@ -312,8 +313,8 @@ struct ReadyByProduct: View {
                     }
                 }
                 .padding(14)
-                .background(RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [Brand.green.opacity(0.12), Brand.panel], startPoint: .leading, endPoint: .trailing)))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.green.opacity(0.45)))
+                .background(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Brand.green.opacity(0.12), Brand.panel], startPoint: .leading, endPoint: .trailing)))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.green.opacity(0.45)))
             }
             if !other.isEmpty {
                 Text("OTHER · NO PRODUCT").font(Brand.label(9)).tracking(0.8).foregroundStyle(Brand.mute)

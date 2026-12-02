@@ -127,7 +127,7 @@ struct PhonePairingView: View {
             if let s = shown, let img = PhonePairing.qr(s.url.absoluteString, size: 260) {
                 HStack(alignment: .top, spacing: 18) {
                     Image(nsImage: img).interpolation(.none).resizable().frame(width: 220, height: 220)
-                        .padding(10).background(Color.white).clipShape(RoundedRectangle(cornerRadius: 8))
+                        .padding(10).background(Color.white).clipShape(RoundedRectangle(cornerRadius: 12))
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Point the iPhone camera at it, tap “Open in Steerify”.").font(.system(size: 13, weight: .semibold)).foregroundStyle(Brand.ink)
                         row("Board", s.repo)
@@ -189,14 +189,14 @@ struct PairingModal: View {
                 if done && !showCode {
                     VStack(spacing: 6) {
                         PairedCheer(since: cheeredAt).frame(width: 260, height: 260)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.green.opacity(0.6), lineWidth: 1.5))
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.green.opacity(0.6), lineWidth: 1.5))
                         Button("Show the code (pair another phone)") { showCode = true }
                             .buttonStyle(.plain).font(.system(size: S(11))).foregroundStyle(Brand.mute)
                     }
                 } else {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 12).fill(Color.white)
+                    RoundedRectangle(cornerRadius: 16).fill(Color.white)
                     if let i = info, let img = PhonePairing.qr(i.url.absoluteString, size: 300) {
                         Image(nsImage: img).interpolation(.none).resizable().padding(14)
                     } else if loading { ProgressView() }
@@ -231,12 +231,13 @@ struct PairingModal: View {
             HStack {
                 Text("The code holds GitHub access: show it only to your own phone.").font(.system(size: S(11))).foregroundStyle(Brand.amber)
                 Spacer()
-                Button("Done") { model.pairingProjectId = nil }.keyboardShortcut(.defaultAction)
+                PixelCTA(title: "Done", small: true, icon: "check") { model.pairingProjectId = nil }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(26)
+        .modalBanner(.test)
         .frame(width: 640)
-        .background(RoundedRectangle(cornerRadius: 14).stroke(Brand.green.opacity(done ? 0.55 : 0), lineWidth: 2).padding(1))
+        .background(RoundedRectangle(cornerRadius: 22).stroke(Brand.green.opacity(done ? 0.55 : 0), lineWidth: 2).padding(1))
         .animation(.easeOut(duration: 0.35), value: done)
         .onChange(of: n) { old, new in
             if old == 0 && new > 0 { cheeredAt = Date(); showCode = false }
@@ -285,11 +286,11 @@ struct PushFirstNote: View {
                     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(command, forType: .string); copied = true
                 }
             }
-            .padding(8).background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.25)))
+            .padding(8).background(RoundedRectangle(cornerRadius: 9).fill(Color.black.opacity(0.25)))
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Brand.red.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.red.opacity(0.45)))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.red.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.red.opacity(0.45)))
     }
 }
 
@@ -306,7 +307,7 @@ struct PhoneStatusButton: View {
             }
             .foregroundStyle(n > 0 ? Brand.green : Brand.mute)
             .padding(.horizontal, 8).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 6).fill(n > 0 ? Brand.green.opacity(0.12) : .clear))
+            .background(RoundedRectangle(cornerRadius: 9).fill(n > 0 ? Brand.green.opacity(0.12) : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(SteerButton())

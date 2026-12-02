@@ -1,0 +1,87 @@
+/* Steerify components — HTML twins of the SwiftUI views. Class names = the Swift view names, lower-case.
+   Catalogue: kit/catalog.html. Every rule uses tokens.css only. */
+section[data-v]{background:var(--bg);color:var(--ink);font:13px/1.4 var(--font);box-sizing:border-box;position:relative}
+section[data-v] *{box-sizing:border-box}
+
+/* ---------- text ---------- */
+.label{font:700 9px var(--mono);letter-spacing:.8px;text-transform:uppercase;color:var(--mute)}
+.title{font-size:14px;font-weight:600;color:var(--white)}
+.h1{font-size:19px;font-weight:700;color:var(--white)}
+.mute{color:var(--mute)} .small{font-size:11.5px} .tiny{font-size:10.5px}
+.amber{color:var(--amber)} .green{color:var(--green)} .red{color:var(--red)} .blue{color:var(--blue)} .cream{color:var(--cream)} .claude{color:var(--claude)}
+
+/* ---------- layout helpers ---------- */
+.row{display:flex;align-items:center;gap:8px} .col{display:flex;flex-direction:column;gap:8px}
+.top{align-items:flex-start} .wrap{flex-wrap:wrap} .grow{flex:1;min-width:0} .spacer{flex:1}
+.gap4{gap:4px} .gap12{gap:12px} .gap16{gap:16px} .pad{padding:16px} .scroll{overflow:auto}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px} .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+
+/* ---------- app shell: window = sidebar | board | terminal ---------- */
+.window{position:absolute;inset:0;display:grid;grid-template-columns:210px 1fr 380px;grid-template-rows:44px 1fr}
+.window.noterm{grid-template-columns:210px 1fr}
+.topbar{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 14px 0 82px;border-bottom:1px solid var(--line);background:var(--bg)}
+.topbar::before{content:"";position:absolute;left:14px;top:16px;width:52px;height:12px;
+  background:radial-gradient(circle at 6px 6px,#ff5f57 5.5px,transparent 6px),radial-gradient(circle at 26px 6px,#febc2e 5.5px,transparent 6px),radial-gradient(circle at 46px 6px,#28c840 5.5px,transparent 6px)}
+.topbar .project{font-weight:700;color:var(--white);font-size:13.5px}
+.sidebar{border-right:1px solid var(--line);padding:12px 10px;display:flex;flex-direction:column;gap:4px;background:var(--bg)}
+.sidebar .item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;color:var(--ink);font-size:12.5px}
+.sidebar .item.on{background:var(--panel2);outline:1px solid var(--line2)}
+.board{padding:0;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.terminal{border-left:1px solid var(--line);background:#0b0c0e;font:11.5px/1.55 var(--mono);color:#d6d2c6;padding:12px;overflow:hidden;white-space:pre-wrap}
+.terminal .p{color:var(--claude)} .terminal .d{color:var(--mute)}
+
+/* tabs (BoardTab) */
+.tabs{display:flex;gap:18px;padding:0 16px;border-bottom:1px solid var(--line);height:40px;align-items:stretch}
+.tab{display:flex;align-items:center;gap:6px;font:700 10px var(--mono);letter-spacing:.8px;color:var(--mute);border-bottom:2px solid transparent}
+.tab .n{font-weight:600;color:var(--mute);opacity:.8}
+.tab.on{color:var(--c,var(--amber));border-bottom-color:var(--c,var(--amber))}
+.tab.test{--c:var(--tab-test)} .tab.choice{--c:var(--tab-choice)} .tab.req{--c:var(--tab-req)} .tab.road{--c:var(--tab-road)} .tab.release{--c:var(--tab-release)}
+.content{padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow:hidden;flex:1}
+
+/* ---------- Card, Pill, buttons ---------- */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-card);padding:12px;display:flex;flex-direction:column;gap:8px}
+.card.hl{border-color:var(--amber)} .card.flat{background:transparent}
+.pill{display:inline-block;font:700 8.5px var(--mono);letter-spacing:.6px;text-transform:uppercase;padding:2px 5px;border-radius:var(--r-pill);border:1px solid currentColor;color:var(--mute);white-space:nowrap}
+.pill.blue{color:var(--blue)} .pill.amber{color:var(--amber)} .pill.green{color:var(--green)} .pill.red{color:var(--red)} .pill.violet{color:var(--violet)} .pill.claude{color:var(--claude)}
+.btn{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:5px 10px;border-radius:var(--r-btn);border:1px solid var(--line2);color:var(--cream);background:transparent;white-space:nowrap;cursor:pointer}
+.btn.primary{background:var(--amber);border-color:var(--amber);color:var(--amber-ink)}
+.btn.claude{color:var(--claude);border-color:rgba(217,119,87,.55);background:rgba(217,119,87,.08)}
+.btn.claude::before{content:"✳";font-size:12px}
+.btn.claude.solid{background:var(--claude);border-color:var(--claude);color:#fff}
+.btn.big{font-size:13.5px;font-weight:700;padding:9px 14px;border-radius:8px;justify-content:center}
+.btn.ghost{border-color:transparent;color:var(--cream)}
+.link{color:var(--cream);text-decoration:underline;text-underline-offset:2px;font-size:11.5px;cursor:pointer}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--green);padding:2px 7px;border-radius:10px;border:1px solid rgba(74,222,128,.4)}
+.chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--mute);display:inline-block;flex:none}
+.dot.green{background:var(--green)} .dot.amber{background:var(--amber)} .dot.blue{background:var(--blue)} .dot.red{background:var(--red)}
+.input{border:1px solid var(--line2);border-radius:7px;padding:7px 9px;color:var(--mute);font-size:12px;background:var(--panel2)}
+.sep{height:1px;background:var(--line);margin:2px 0}
+
+/* ---------- pictures ---------- */
+.shot{background:#000;border:1px solid var(--line);border-radius:6px;aspect-ratio:16/10;display:flex;align-items:center;justify-content:center;color:var(--line2);font:800 42px var(--font);overflow:hidden}
+.shot img{width:100%;height:100%;object-fit:cover}
+
+/* ---------- board pieces ---------- */
+/* a To test item */
+.testitem{display:grid;grid-template-columns:120px 1fr auto;gap:12px;align-items:start}
+.verdicts{display:flex;gap:6px}
+.verdicts .btn.ok{color:var(--green);border-color:rgba(74,222,128,.5)}
+.verdicts .btn.refine{color:var(--amber);border-color:rgba(255,176,32,.5)}
+.verdicts .btn.broken{color:var(--red);border-color:rgba(248,113,113,.5)}
+/* a choice option tile (Decide.swift) */
+.option{border:1px solid var(--line);border-radius:9px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.option.on{border:1.5px solid rgba(242,232,207,.45);background:var(--panel2)}
+.option .letter{font:800 11px var(--mono);color:var(--mute)}
+/* a roadmap key result */
+.kr{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.bar{height:5px;border-radius:3px;background:var(--line);overflow:hidden} .bar>i{display:block;height:100%;background:var(--green)}
+/* toast (notify) */
+.toast{position:absolute;right:16px;bottom:16px;background:var(--panel2);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.5);font-size:12.5px}
+/* sheet / popover */
+.sheet{position:absolute;left:50%;top:60px;transform:translateX(-50%);width:560px;background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+
+/* ---------- proposal marker: what changes vs Today ---------- */
+.new{outline:2px dashed var(--amber);outline-offset:3px;border-radius:6px}
+.new-tag::after{content:"NEW";font:700 8px var(--mono);letter-spacing:.6px;color:var(--amber-ink);background:var(--amber);padding:1px 4px;border-radius:3px;margin-left:6px;vertical-align:middle}

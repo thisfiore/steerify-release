@@ -130,11 +130,12 @@ struct TerminalOverlayLayer: View {
                 let fit: Int = max(1, Int((geo.size.width - 28 + 8) / (S(92) + 8)))
                 let pad: CGFloat = bottomPad(geo.size.height)
                 VStack(spacing: 0) {
-                    if showRecap, let r = recap { card(r).transition(.opacity.combined(with: .move(edge: .top))) }
+                    // ① flush with the terminal's top and sides: a banner of the terminal itself, not a floating card
+                    // (request r261129-134358); the pane's rounded card clips its corners.
+                    if showRecap, let r = recap { card(r).transition(.move(edge: .top).combined(with: .opacity)) }
                     Spacer(minLength: 0)
-                    if !visibleShots.isEmpty { shotsRow(Array(visibleShots.prefix(fit))).transition(.opacity) }
+                    if !visibleShots.isEmpty { shotsRow(Array(visibleShots.prefix(fit))).transition(.opacity).padding(.horizontal, 14) }
                 }
-                .padding(.horizontal, 14).padding(.top, 10)
                 .padding(.bottom, pad)
                 .animation(.easeOut(duration: 0.12), value: promptRows)
                 .frame(width: geo.size.width, height: geo.size.height)
@@ -179,16 +180,16 @@ struct TerminalOverlayLayer: View {
                 Text(age(r)).font(.system(size: S(10))).foregroundStyle(Brand.mute)
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.leading, 17).padding(.trailing, 30).padding(.top, 10).padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 9).fill(Color(hex: 0x171a20).opacity(0.97)))
-        .overlay(alignment: .leading) { UnevenRoundedRectangle(topLeadingRadius: 9, bottomLeadingRadius: 9).fill(Brand.amber).frame(width: 3) }
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line2))
+        .background(Color(hex: 0x14171c))
+        .overlay(alignment: .leading) { Rectangle().fill(Brand.amber).frame(width: 3) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Brand.line2).frame(height: 1) }
         .overlay(alignment: .topTrailing) {
             Button { hideRecap() } label: { Image(systemName: "xmark").font(.system(size: S(9), weight: .bold)) }
                 .buttonStyle(SteerButton()).foregroundStyle(Brand.mute).padding(9).help("Hide the recap")
         }
-        .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+        .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
         .onTapGesture { hideRecap() }
     }
 

@@ -408,8 +408,8 @@ private struct ProjectDetails: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Brand.panel2))
-        .overlay(RoundedRectangle(cornerRadius: 7).stroke(ok ? Brand.line : Brand.amber.opacity(0.4)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(ok ? Brand.line : Brand.amber.opacity(0.4)))
         .frame(maxWidth: S(460))
     }
 

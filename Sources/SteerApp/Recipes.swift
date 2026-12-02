@@ -326,7 +326,7 @@ struct RecipeGallery: View {
                             .font(.system(size: S(12.5))).foregroundStyle(.white)
                     }
                     .padding(.horizontal, 9).padding(.vertical, 5).frame(width: S(250))
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Brand.bg)).overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.line2))
+                    .background(RoundedRectangle(cornerRadius: 9).fill(Brand.bg)).overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line2))
                 }
                 if categories.count > 1 {
                     HStack(spacing: 6) {
@@ -341,7 +341,7 @@ struct RecipeGallery: View {
                                 ForEach(shownStandards) { StandardCard(standard: $0, project: model.project) }
                             }
                             if shownStandards.isEmpty { empty }
-                            Text("More standards are coming: release notes, test environments, a design kit.")
+                            Text("More standards are coming: release notes, test environments.")
                                 .font(.system(size: S(11))).foregroundStyle(Brand.mute)
                         }
                     }
@@ -368,9 +368,10 @@ struct RecipeGallery: View {
                     .font(.system(size: S(10.5))).foregroundStyle(Brand.mute.opacity(0.8))
             }
             .padding(S(24))
+            .modalBanner(.task, fade: Brand.panel, radius: 24)
             .frame(width: S(880), height: S(640))
-            .background(RoundedRectangle(cornerRadius: 16).fill(Brand.panel))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line2))
+            .background(RoundedRectangle(cornerRadius: 24).fill(Brand.panel))
+            .overlay(RoundedRectangle(cornerRadius: 24).stroke(Brand.line2))
             .shadow(color: .black.opacity(0.6), radius: 30, y: 14)
         }
         .onAppear { lib.load(); standards = StandardLibrary.all() }
@@ -432,8 +433,8 @@ struct RecipeCard: View {
                 .frame(maxWidth: .infinity, minHeight: S(140), alignment: .topLeading)
             }
             .background(Brand.panel2)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(hover ? Brand.amber : Brand.line))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(hover ? Brand.amber : Brand.line))
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
@@ -478,7 +479,7 @@ struct RecipeModal: View {
             HStack(alignment: .top, spacing: 0) {
                 // What you get: the picture first, then in words (pick A + note: people see what the recipe makes).
                 VStack(alignment: .leading, spacing: S(12)) {
-                    RecipeCover(url: recipe.coverURL).frame(height: S(230)).clipShape(RoundedRectangle(cornerRadius: 10))
+                    RecipeCover(url: recipe.coverURL).frame(height: S(230)).clipShape(RoundedRectangle(cornerRadius: 14))
                     Text("WHAT YOU GET").font(Brand.label(10)).tracking(1.2).foregroundStyle(Brand.amber)
                     Text(recipe.youGet.isEmpty ? recipe.line : recipe.youGet)
                         .font(.system(size: S(12.5))).foregroundStyle(Brand.ink).fixedSize(horizontal: false, vertical: true)
@@ -508,9 +509,9 @@ struct RecipeModal: View {
                             Text("Claude needs \(missing.count) skill\(missing.count == 1 ? "" : "s") of the AI Traction pack for this recipe.")
                                 .font(.system(size: S(11.5))).foregroundStyle(Brand.ink)
                             Spacer()
-                            ActionButton(title: installing ? "Installing…" : "Install for this project", icon: "play", primary: true) { install(missing) }
+                            PixelCTA(title: installing ? "Installing…" : "Install for this project", small: true, icon: "play") { install(missing) }
                         }
-                        .padding(S(10)).background(RoundedRectangle(cornerRadius: 8).fill(Brand.red.opacity(0.08)))
+                        .padding(S(10)).background(RoundedRectangle(cornerRadius: 12).fill(Brand.red.opacity(0.08)))
                     }
                     Text("YOUR FILES").font(Brand.label(10)).tracking(1.2).foregroundStyle(Brand.mute)
                     ScrollView {
@@ -521,16 +522,8 @@ struct RecipeModal: View {
                         Text("Short is fine; empty is not. Use invented material for the first tests.")
                             .font(.system(size: S(11))).foregroundStyle(Brand.mute).fixedSize(horizontal: false, vertical: true)
                         Spacer()
-                        Button(action: setUp) {
-                            HStack(spacing: S(8)) {
-                                ClaudeSpark(size: S(14), color: .white)
-                                Text(started ? "Resume setup" : toGo > 0 ? "Set up · \(toGo) file\(toGo == 1 ? "" : "s") to go" : "Set up with Claude")
-                                    .font(.system(size: S(14.5), weight: .semibold))
-                            }
-                            .foregroundStyle(.white).padding(.horizontal, S(20)).padding(.vertical, S(10))
-                            .background(RoundedRectangle(cornerRadius: 9).fill(Brand.claude.opacity(toGo > 0 || !missing.isEmpty ? 0.45 : 1)))
-                        }
-                        .buttonStyle(SteerButton())
+                        PixelCTA(title: started ? "Resume setup" : toGo > 0 ? "Set up · \(toGo) file\(toGo == 1 ? "" : "s") to go" : "Set up with Claude",
+                                 color: (toGo > 0 || !missing.isEmpty) && !started ? Brand.line2 : Brand.claude, small: true, icon: "claude", action: setUp)
                         .disabled((toGo > 0 || !missing.isEmpty) && !started)
                         .keyboardShortcut(.defaultAction)
                         .help(toGo > 0 ? "Fill the files marked ○ first" : "Claude reads your files and starts with the interview")
@@ -543,10 +536,11 @@ struct RecipeModal: View {
                 }
                 .padding(S(22))
             }
+            .modalBanner(.task, fade: Brand.panel, radius: 24)
             .frame(width: S(900), height: S(600))
             .background(Brand.panel)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line2))
+            .clipShape(RoundedRectangle(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).stroke(Brand.line2))
             .shadow(color: .black.opacity(0.7), radius: 40, y: 20)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -598,8 +592,8 @@ struct RecipeModal: View {
                 .help(f.isFolder ? "Opens the folder in Finder: drop your files in it" : "Opens the file in TextEdit")
         }
         .padding(.horizontal, S(10)).padding(.vertical, S(7))
-        .background(RoundedRectangle(cornerRadius: 8).fill(done ? Brand.green.opacity(0.05) : .clear))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.line))
+        .background(RoundedRectangle(cornerRadius: 12).fill(done ? Brand.green.opacity(0.05) : .clear))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
     }
 
     /// Plain files open in TextEdit (no code editor for a reader who isn't technical); folders and tables as usual.

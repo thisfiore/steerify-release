@@ -59,6 +59,8 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
     @Published var stuck: StuckStart?
     /// The stop check (ProcessCheck.swift): what it found on the last stop, the turn it read, whether it just nudged.
     @Published var processFlag: String?
+    /// Your last answer Steerify sent here (Nudges.swift), shown on the session row (SessionLinkUI.swift).
+    @Published var pinged: PingNote?
     var processSig: String?
     var processNudgedLast = false
     /// The folder the session runs in when it is not the repo's own checkout (a feature worktree, Flow.swift),

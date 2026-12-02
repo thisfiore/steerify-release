@@ -404,11 +404,41 @@ struct SteerApp: App {
         // Test hook: `--toast "<text>"` shows that toast 2 s in (with Open + Undo), to check where it sits.
         if let i = a.firstIndex(of: "--toast"), i + 1 < a.count {
             let text = a[i + 1]
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { m.showToast(text, projectId: m.project?.id, ref: "road:x", undo: {}) }
+            // `--toast-ref <ref>` sets the item it jumps to; `--toast-plain` drops Undo (toast-look shots).
+            let ref = a.firstIndex(of: "--toast-ref").flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } ?? "road:x"
+            let plain = a.contains("--toast-plain")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { m.showToast(text, projectId: m.project?.id, ref: ref, undo: plain ? nil : {}) }
         }
         // Test hooks (request r261123-100223): `--claude-adds <project> <ref> [s]` acts as if a Claude session of that
         // project added a choice / chapter (the MCP "focus" message); `--next-list [s]` opens the ⌘J list;
         // `--jump-next [s]` presses ⌘J.
+        // Test hook: `--road-segments`: print each roadmap section of the open project (RoadSegments.swift), then quit.
+        if a.contains("--road-segments"), let p = m.project {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                let b = m.board(for: p)
+                let all = Dictionary(grouping: b.roadmap, by: \.track)
+                for sg in RoadSegment.allCases where sg != .saved {
+                    let ts = all.keys.filter { b.segment(of: $0, items: all[$0]!) == sg }.sorted()
+                    print("\(sg.title) \(ts.count)"); for t in ts.prefix(40) { print("  " + t) }
+                }
+                let saved = b.roadmap.filter(BoardStore.isSaved)
+                print("SAVED \(saved.count)"); for r in saved.prefix(8) { print("  " + r.text.prefix(70) + "  · " + r.track.prefix(30)) }
+                fflush(stdout); exit(0)
+            }
+        }
+        // Test hook: `--hover-ref <ref> [s]`: as if the pointer were on that card (its sessions light up, SessionLinkUI.swift).
+        if let i = a.firstIndex(of: "--hover-ref"), i + 1 < a.count, let p = m.project {
+            let at = (i + 2 < a.count ? Double(a[i + 2]) : nil) ?? 4
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) { HoverLink.shared.hover(true, ref: a[i + 1], projectId: p.id, model: m) }
+        }
+        // Test hook: `--user-scroll [s]`: a scroll posted through the app's event queue, as a real one arrives (you are busy).
+        if let i = a.firstIndex(of: "--user-scroll") {
+            let at = (i + 1 < a.count ? Double(a[i + 1]) : nil) ?? 3
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                if let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0),
+                   let e = NSEvent(cgEvent: cg) { NSApp.postEvent(e, atStart: false); NSLog("user-scroll posted") }
+            }
+        }
         if let i = a.firstIndex(of: "--claude-adds"), i + 2 < a.count, let p = m.projects.first(where: { $0.id == a[i + 1] }) {
             let at = (i + 3 < a.count ? Double(a[i + 3]) : nil) ?? 3
             DispatchQueue.main.asyncAfter(deadline: .now() + at) { m.testUI(["action": "focus", "ref": a[i + 2], "message": "New choice: test", "board": p.boardDir]) }
@@ -648,14 +678,14 @@ struct SteerApp: App {
                 Button("All Requests…") { model.requestsListOpen.toggle() }.keyboardShortcut("r", modifiers: [.command, .shift])
                     .disabled(model.project == nil)
                 Divider()
-                ForEach(Array(BoardTab.allCases.enumerated()), id: \.offset) { i, t in
+                ForEach(Array(BoardTab.shown.enumerated()), id: \.offset) { i, t in
                     Button(t.title.capitalized) { boardTab = t }
                         .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
                 }
                 Divider()
-                Button("Next Tab") { boardTab = BoardTab.allCases[(BoardTab.allCases.firstIndex(of: boardTab)! + 1) % BoardTab.allCases.count] }
+                Button("Next Tab") { let l = BoardTab.shown; boardTab = l[((l.firstIndex(of: boardTab) ?? 0) + 1) % l.count] }
                     .keyboardShortcut("]", modifiers: .command)
-                Button("Previous Tab") { boardTab = BoardTab.allCases[(BoardTab.allCases.firstIndex(of: boardTab)! + BoardTab.allCases.count - 1) % BoardTab.allCases.count] }
+                Button("Previous Tab") { let l = BoardTab.shown; boardTab = l[((l.firstIndex(of: boardTab) ?? 0) + l.count - 1) % l.count] }
                     .keyboardShortcut("[", modifiers: .command)
                 Divider()
                 Button("Next Session") { model.cycleSession(1) }.keyboardShortcut("]", modifiers: [.command, .shift])

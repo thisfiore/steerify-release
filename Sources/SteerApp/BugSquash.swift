@@ -287,7 +287,7 @@ private struct BugSquashSheet: View {
             SquashScene(bugs: min(3, max(1, offer.bugs.count)))
                 .aspectRatio(124.0 / 30.0, contentMode: .fit).frame(maxWidth: .infinity)
                 .overlay(alignment: .bottom) { LinearGradient(colors: [.clear, Brand.panel], startPoint: .top, endPoint: .bottom).frame(height: S(18)) }
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 14, topTrailingRadius: 14))
+                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22))
             VStack(alignment: .leading, spacing: 8) {
                 Text("BUG SQUASH").font(Brand.label(10)).tracking(1.4).foregroundStyle(Brand.red)
                 Text("\(offer.bugs.count) bug\(offer.bugs.count == 1 ? "" : "s") from your users")
@@ -305,21 +305,15 @@ private struct BugSquashSheet: View {
                 Button("Not now") { squash.notNow() }.buttonStyle(SteerButton()).foregroundStyle(Brand.mute)
                     .keyboardShortcut(.cancelAction).help("No popup until a new bug arrives. The red bug in the top bar reopens it.")
                 Spacer()
-                Button { squash.cook(model) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "sparkle").font(.system(size: S(11), weight: .bold))
-                        Text(n == 0 ? "Pick a bug" : "Cook \(n) fix\(n == 1 ? "" : "es") with Claude").font(.system(size: S(13), weight: .semibold))
-                    }
-                    .foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(n == 0 ? Brand.line2 : Brand.claude))
-                }
-                .buttonStyle(.plain).pointerStyle(.link).disabled(n == 0).keyboardShortcut(.defaultAction)
+                PixelCTA(title: n == 0 ? "Pick a bug" : "Cook \(n) fix\(n == 1 ? "" : "es") with Claude",
+                         color: n == 0 ? Brand.line2 : Brand.claude, small: true, icon: "claude") { squash.cook(model) }
+                    .disabled(n == 0).keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, 18).padding(.vertical, 12)
         }
         .frame(width: S(620))
-        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.red.opacity(0.4)))
+        .background(RoundedRectangle(cornerRadius: 22).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.red.opacity(0.4)))
         .shadow(color: .black.opacity(0.7), radius: 40, y: 16)
         .onExitCommand { squash.notNow() }
     }
@@ -344,8 +338,8 @@ private struct BugSquashSheet: View {
                 Text(b.age).font(.system(size: S(11)).monospacedDigit()).foregroundStyle(Brand.mute).frame(width: S(34), alignment: .trailing)
             }
             .padding(.horizontal, 11).padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 9).fill(on ? Brand.amberDim : .clear))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(on ? Brand.amber.opacity(0.6) : Brand.line))
+            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Brand.amberDim : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Brand.amber.opacity(0.6) : Brand.line))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).pointerStyle(.link)

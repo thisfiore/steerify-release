@@ -134,8 +134,8 @@ struct FlowPicker: View {
                         }
                     }
                     .padding(10).frame(maxWidth: .infinity, alignment: .topLeading)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel2))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Brand.amber : Brand.line, lineWidth: on ? 2 : 1))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel2))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Brand.amber : Brand.line, lineWidth: on ? 2 : 1))
                     .contentShape(Rectangle())
                 }.buttonStyle(SteerButton())
             }
@@ -168,8 +168,8 @@ struct FlowGuide: View {
             }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel2))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.line))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel2))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
     }
 }
 

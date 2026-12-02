@@ -74,8 +74,8 @@ struct ShotMarker: View {
             }.buttonStyle(.plain).padding(6).help("Take this picture off the request")
         }
         .padding(6)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x0d0f13)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.line2))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0x0d0f13)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line2))
     }
 
     /// Marks and gestures, in the picture's own frame (so 0–1 maps to the picture, not the letterbox).

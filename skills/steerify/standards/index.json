@@ -1,5 +1,6 @@
 {
  "standards": [
-  {"id": "feedback"}
+  {"id": "feedback"},
+  {"id": "design-system"}
  ]
 }

@@ -45,6 +45,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.defaultFlow, store: Prefs.store) private var defaultFlow = WorkFlow.main.rawValue
     @AppStorage(Prefs.remoteControl, store: Prefs.store) private var remoteControl = true
     @AppStorage("processCheck", store: Prefs.store) private var processCheck = true
+    @AppStorage(HoverLink.peekKey, store: Prefs.store) private var hoverPeek = false
     @AppStorage(Prefs.terminalOverlay, store: Prefs.store) private var terminalOverlay = true
     @AppStorage(Prefs.autoConsolidate, store: Prefs.store) private var autoConsolidate = true
 
@@ -110,7 +111,7 @@ struct SettingsView: View {
                         }
                     }
                     .padding(.horizontal, 8).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(on ? Brand.panel2 : .clear))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(on ? Brand.panel2 : .clear))
                     .overlay(alignment: .leading) {
                         if on { RoundedRectangle(cornerRadius: 1).fill(Brand.amber).frame(width: 3, height: 18).offset(x: -1) }
                     }
@@ -184,6 +185,8 @@ struct SettingsView: View {
                     divider
                     pref("test", "Check how Claude stops", "When a session stops with a question for you in the chat, Steerify asks Claude once to put it on the board as a choice. Apple Intelligence tells board questions from chat-only ones (a password, a permission), on your Mac.", $processCheck)
                     divider
+                    pref("terminal", "Hover a card: show its session", "Hovering a To test card or a choice already lights up its session in the list. With this on, the terminal also shows that session while you hover, then goes back.", $hoverPeek)
+                    divider
                     pref("terminal", "Recap and screenshots over the terminal", "Coming back to a session after 5 min shows where it is (a title and 2 lines, made on this Mac). Your last 3 screenshots float above the prompt: click one to paste it.", $terminalOverlay)
                 }
             }
@@ -222,14 +225,14 @@ struct SettingsView: View {
     }
     private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         content().padding(12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line))
+            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel2))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
     }
     /// Grouped rows in one card, like System Settings.
     private func rows<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         VStack(spacing: 0) { content() }
-            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line))
+            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel2))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
     }
     private var divider: some View { Rectangle().fill(Brand.line).frame(height: 1).padding(.leading, 52) }
 
@@ -258,7 +261,7 @@ struct SettingsView: View {
                     Text("Some errors are not removed from the background.").font(.system(size: 12.5 * s.scale)).foregroundStyle(Brand.ink.opacity(0.85)).lineLimit(2)
                 }
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Brand.panel))
+                .background(RoundedRectangle(cornerRadius: 9).fill(Brand.panel))
                 Text("⏺ Fixing the edge…").font(.system(size: s.terminal, design: .monospaced)).foregroundStyle(Brand.cream)
                     .padding(6).frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 5).fill(Color(hex: 0x050607)))
@@ -266,8 +269,8 @@ struct SettingsView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 190, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(on ? Brand.amber : Brand.line, lineWidth: on ? 2 : 1))
+            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel2))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? Brand.amber : Brand.line, lineWidth: on ? 2 : 1))
         }.buttonStyle(SteerButton())
     }
 
@@ -362,10 +365,12 @@ struct BoardTerminalSplit<Left: View, Right: View>: View {
             let w = g.size.width
             let termW = (w * frac).rounded()
             HStack(spacing: 0) {
-                left.frame(width: max(w - termW - 5, 0))
-                Rectangle().fill(Brand.line).frame(width: 1)
-                    .padding(.horizontal, 2)
-                    .frame(width: 5)
+                // Board and sessions are two rounded cards on the black canvas (request r261128-112248); the gap
+                // between them is the resize handle.
+                left.frame(width: max(w - termW - Brand.canvasGap, 0)).canvasCard()
+                Capsule().fill(dragStart == nil ? Color.clear : Brand.line2).frame(width: 2)
+                    .padding(.horizontal, (Brand.canvasGap - 2) / 2)
+                    .frame(width: Brand.canvasGap)
                     .contentShape(Rectangle())
                     .pointerStyle(.columnResize)
                     .gesture(DragGesture(minimumDistance: 1)
@@ -377,8 +382,18 @@ struct BoardTerminalSplit<Left: View, Right: View>: View {
                         .onEnded { _ in dragStart = nil })
                     .onTapGesture(count: 2) { frac = Prefs.defaultTerminal }
                     .help("Drag to resize · double-click: back to 30%")
-                right.frame(width: termW)
+                right.frame(width: termW).canvasCard()
             }
         }
+        .padding(.horizontal, Brand.canvasGap).padding(.bottom, Brand.canvasGap)
+        .background(Brand.canvas)
+    }
+}
+
+extension View {
+    /// A big card on the black canvas: rounded, clipped, with a hairline edge.
+    func canvasCard() -> some View {
+        clipShape(RoundedRectangle(cornerRadius: Brand.cardRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Brand.cardRadius, style: .continuous).stroke(Brand.line, lineWidth: 1).allowsHitTesting(false))
     }
 }

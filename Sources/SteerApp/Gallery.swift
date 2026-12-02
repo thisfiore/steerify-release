@@ -34,7 +34,7 @@ struct Gallery: View {
                             ForEach(Array(items.enumerated()), id: \.offset) { k, it in
                                 BoardImage(dir: dir, path: it.path, height: S(72), focus: it.focus, onOpen: { open(k) })
                                     .frame(width: S(118))
-                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(k == i ? Brand.cream.opacity(0.7) : .clear, lineWidth: 1.5))
+                                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(k == i ? Brand.cream.opacity(0.7) : .clear, lineWidth: 1.5))
                                     .onHover { if $0 { hero = k } }
                             }
                         }.padding(.vertical, 2)

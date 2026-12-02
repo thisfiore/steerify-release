@@ -6,6 +6,12 @@ import WebKit
 // MARK: - Brand
 
 enum Brand {
+    /// The window's canvas (request r261128-112248): pure black; the board and the sessions sit on it as rounded cards.
+    static let canvas = Color.black
+    /// Corner radius of the big cards on the canvas (board, sessions).
+    static let cardRadius: CGFloat = 18
+    /// Space around and between the big cards on the canvas.
+    static let canvasGap: CGFloat = 9
     static let bg = Color(hex: 0x07080a), panel = Color(hex: 0x111318), panel2 = Color(hex: 0x171a20)
     static let line = Color(hex: 0x23262e), line2 = Color(hex: 0x343944)
     static let ink = Color(hex: 0xece8dc), mute = Color(hex: 0x8f8a7d), cream = Color(hex: 0xf2e8cf)
@@ -13,6 +19,8 @@ enum Brand {
     static let green = Color(hex: 0x4ade80), red = Color(hex: 0xf87171), blue = Color(hex: 0x8fb0ff)
     /// Your turn on the board (a test, a choice, a release waits on you).
     static let violet = Color(hex: 0xc4a7ff)
+    /// The Ready tab (choice ready-color): its own colour, far from Choices' amber.
+    static let teal = Color(hex: 0x5eead4)
     /// Label face: Silkscreen, the pixel font of the site (bundled, OFL). Its pixels sit on an 8-unit grid, so the
     /// size snaps to 8 / 12 / 16 pt (whole pixels on Retina); monospaced caps if the font could not be loaded.
     static func label(_ size: CGFloat = 10) -> Font {
@@ -64,6 +72,7 @@ struct PixelIcon: View {
         "boat": ["....#....", "....##...", "....###..", "....####.", "....#####", "....#....", "#########", ".#######.", "..#####.."],
         "plus": [".........", "....#....", "....#....", "....#....", ".#######.", "....#....", "....#....", "....#....", "........."],
         "claude": ["....#....", ".#..#..#.", "..#.#.#..", "...###...", "#########", "...###...", "..#.#.#..", ".#..#..#.", "....#...."],
+        "jolly": ["..#####..", ".#######.", ".#..#..#.", ".#######.", "..##.##..", "...###...", "#.......#", ".##...##.", "...###..."],   // skull + crossbones (Update, choice update-icon)
         "update": ["..#####..", ".#.....#.", "#.......#", "#.....###", "#......#.", "###......", ".#.....#.", "..#.....#", "..#####.."],
         "check": [".........", "........#", ".......##", "#.....##.", "##...##..", ".##.##...", "..###....", "...#.....", "........."],
         "phone": ["..#####..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#.#.#..", "..#####.."],
@@ -84,9 +93,12 @@ struct PixelIcon: View {
 // MARK: - Board screen
 
 enum BoardTab: String, CaseIterable { case ready, test, choice, req, road, task, release
+    /// The tabs on screen: Requirements has no tab any more (choice requirements-tab, A): rules live in their chapter, ⌘K finds them.
+    static var shown: [BoardTab] { allCases.filter { $0 != .req } }
     var title: String { ["ready": "READY", "test": "TO TEST", "choice": "CHOICES", "req": "REQUIREMENTS", "road": "ROADMAP", "task": "TASKS", "release": "RELEASE"][rawValue]! }
     var icon: String { self == .release ? "ship" : self == .ready ? "play" : rawValue }
-    var color: Color { [.ready: Brand.amber, .test: Brand.blue, .choice: Brand.amber, .req: Color(hex: 0xc4a7ff), .road: Brand.green, .task: Brand.claude, .release: Brand.claude][self]! }
+    /// Ready is teal (choice ready-color), so it never looks like Choices (amber) next to it.
+    var color: Color { [.ready: Brand.teal, .test: Brand.blue, .choice: Brand.amber, .req: Color(hex: 0xc4a7ff), .road: Brand.green, .task: Brand.claude, .release: Brand.claude][self]! }
 }
 
 struct BoardScreen: View {
@@ -116,6 +128,12 @@ struct BoardScreen: View {
     @State private var revealRef: String? = nil
     @ObservedObject private var smart = SmartAreaModel.shared
     /// Roadmap areas = the product's features, from the chapter titles (choice feature-areas), once grouped.
+    @ObservedObject private var segFolds = SegmentFolds.shared
+    @State private var segMore = Set<String>()
+    private func revealHits(_ track: String) -> Bool {
+        guard let r = revealRef else { return false }
+        return r == "track:" + BoardFiles.slug(track) || board.roadmap.contains { "road:" + $0.id == r && $0.track == track }
+    }
     private var smartAreas: SmartAreas? { tab == .road ? smart.get(board.project.id) : nil }
     private var areaList: [(key: String, name: String)] { smartAreas.map { $0.areas.map { (key: $0.key, name: $0.name) } } ?? board.areas }
     /// A key result's areas: its chapter's feature, then the other areas its text names.
@@ -125,6 +143,13 @@ struct BoardScreen: View {
     private func roadTrack(of ref: String) -> String? {
         ref.hasPrefix("road:") ? board.roadmap.first { "road:" + $0.id == ref }?.track
         : ref.hasPrefix("track:") ? board.roadmap.first { "track:" + BoardFiles.slug($0.track) == ref }?.track : nil
+    }
+    /// The chapter a requirement (req:<id>) or a requirements group (reqs:<slug>) belongs to.
+    private func reqChapter(_ ref: String) -> String? {
+        let g: String? = ref.hasPrefix("req:") ? board.requirements.first { "req:" + $0.id == ref }?.group
+            : ref.hasPrefix("reqs:") ? board.requirements.first { "reqs:" + BoardFiles.slug($0.group) == ref }?.group : nil
+        guard let g else { return nil }
+        return board.chapters.first { $0.name == g }?.name ?? board.chapters.first { BoardFiles.slug($0.name) == BoardFiles.slug(g) }?.name
     }
     private var roadSignature: String { "\(board.project.id)|\(board.roadmap.count)|\(Set(board.roadmap.map(\.track)).count)" }
     private func scroll(_ proxy: ScrollViewProxy) {
@@ -189,17 +214,22 @@ struct BoardScreen: View {
             guard let f, f.projectId == board.project.id else { return }
             if f.ref.hasPrefix("test:") { testLayout = "list" }   // a jump to a card opens it in full
             let kind = String(f.ref.split(separator: ":").first ?? "")
-            if let t = BoardTab(rawValue: kind == "track" ? "road" : kind == "reqs" ? "req" : kind) { tab = t }
-            // After the tab switch (which resets the filter): show everything so the item is in the list.
+            // Requirements have no tab: a requirement (or its group) opens its chapter on the roadmap, rules unfolded.
+            if let t = BoardTab(rawValue: ["track", "req", "reqs"].contains(kind) ? "road" : kind) { tab = t }
+            if kind == "req" || kind == "reqs", let ch = reqChapter(f.ref) { RulesFolds.shared.open(board.project.id, ch) }
+            // After the tab switch (which resets the filter): show everything so the item is in the list, unless it is
+            // already in the filter you are on (an open choice while you review Open: you stay in Open).
+            let keep = tab.rawValue == (["track", "req", "reqs"].contains(kind) ? "road" : kind) && state == "open" && openNow(f.ref)
             DispatchQueue.main.async {
-                area = nil; state = "all"
+                area = nil; if !keep { state = "all" }
                 // A key result or a chapter: open its chapter first (it may be folded to one line), then scroll.
-                if let track = roadTrack(of: f.ref) { ChapterFolds.shared.set(board.project.id, BoardFiles.slug(track), folded: false) }
-                revealRef = f.ref
+                if let track = roadTrack(of: f.ref) ?? reqChapter(f.ref) { ChapterFolds.shared.set(board.project.id, BoardFiles.slug(track), folded: false) }
+                revealRef = reqChapter(f.ref).map { "track:" + BoardFiles.slug($0) } ?? f.ref
                 pendingScroll = f
             }
         }
-        .onChange(of: tab) { _, _ in state = "open"; area = nil; revealRef = nil }
+        .onChange(of: tab) { _, t in if t == .req { tab = .road }; state = "open"; area = nil; revealRef = nil }
+        .onAppear { if tab == .req { tab = .road } }
         // ⌘K "Show on page": that tab, every state, filtered by the words (already in model.pageQuery).
         .onChange(of: model.pageJump) { _, j in
             guard let j, j.projectId == board.project.id, let t = BoardTab(rawValue: j.tab) else { return }
@@ -212,6 +242,13 @@ struct BoardScreen: View {
         .task(id: roadSignature) { await smart.refresh(board) }
         // Once per roadmap visit (it was a task on every chapter).
         .task(id: "\(board.project.id)|\(tab.rawValue)") { if tab == .road { await board.refreshCommitProposals() } }
+    }
+
+    /// The item is in the Open filter of its tab right now (an open choice, a card still to test).
+    private func openNow(_ ref: String) -> Bool {
+        if ref.hasPrefix("choice:"), let d = board.decisions.first(where: { "choice:" + $0.id == ref }) { return !board.isDecided(d) && !board.isParked(d) }
+        if ref.hasPrefix("test:"), let s = board.ships.first(where: { "test:" + $0.id == ref }) { return board.shipState(s) == .toTest || board.shipState(s) == .retest }
+        return false
     }
 
     @ViewBuilder private var list: some View {
@@ -237,8 +274,61 @@ struct BoardScreen: View {
             EmptyView()
         case .road:
             // Outdated key results: AutoConsolidateBar above the list (countdown, then the done scene).
-            ForEach(roadTracks, id: \.self) { t in RoadTrackView(board: board, track: t, items: road.filter { $0.track == t }, reveal: revealRef, filtering: !queryWords.isEmpty) }
+            if segmented { segmentedRoad }
+            else { ForEach(roadTracks, id: \.self) { t in RoadTrackView(board: board, track: t, items: road.filter { $0.track == t }, reveal: revealRef, filtering: !queryWords.isEmpty) } }
             if road.isEmpty { EmptyBoard(projectId: board.project.id, title: "ROADMAP CLEAR", line: "Either everything is done or nobody wrote it down.", kind: .road) }
+        }
+    }
+
+    /// The roadmap in Now / Next / Saved / Shipped (RoadSegments.swift); a search or the Done filter shows the plain list.
+    private var segmented: Bool { state != "done" && queryWords.isEmpty }
+    @ViewBuilder private var segmentedRoad: some View {
+        let pid = board.project.id
+        let road = self.road      // once, not per use
+        let all = Dictionary(grouping: board.roadmap, by: \.track)
+        let tracks = roadTracks(road)
+        let seg = board.segments()
+        let rows = Dictionary(grouping: road.filter { !BoardStore.isSaved($0) }, by: \.track)
+        let saved = road.filter(BoardStore.isSaved)
+        // A jump (⌘K, a link) into a folded segment opens it.
+        let revealSeg: RoadSegment? = revealRef.flatMap { ref in
+            if let r = board.roadmap.first(where: { "road:" + $0.id == ref }) { return BoardStore.isSaved(r) ? .saved : seg[r.track] }
+            if ref.hasPrefix("track:") { return tracks.first { "track:" + BoardFiles.slug($0) == ref }.flatMap { seg[$0] } }
+            return nil
+        }
+        ForEach(RoadSegment.allCases) { sg in
+            let ts = tracks.filter { seg[$0] == sg && !(rows[$0] ?? []).isEmpty }
+            let n = sg == .saved ? saved.count : ts.count
+            if n > 0 {
+                let folded = segFolds.folded(pid, sg) && revealSeg != sg
+                RoadSegmentHeader(segment: sg, count: n, folded: segFolds.binding(pid, sg))
+                if !folded {
+                    if sg == .saved {
+                        SavedShelf(board: board, items: saved)
+                    } else if sg == .shipped {
+                        let weeks = NSOrderedSet(array: ts.map { board.shippedWeek(of: $0, items: all[$0] ?? []) }).array as! [String]
+                        ForEach(weeks, id: \.self) { w in
+                            Text(w.uppercased()).font(Brand.label(8.5)).tracking(0.8).foregroundStyle(Brand.mute).padding(.top, 4)
+                            ForEach(ts.filter { board.shippedWeek(of: $0, items: all[$0] ?? []) == w }, id: \.self) { t in
+                                RoadTrackView(board: board, track: t, items: rows[t] ?? [], reveal: revealRef, startsFolded: true)
+                            }
+                        }
+                    } else {
+                        // Never a wall: 8 chapters, the rest behind one row (a jump into one of them opens it).
+                        let cap = sg == .now ? 8 : 10
+                        let open = segMore.contains(pid + "/" + sg.rawValue) || ts.prefix(cap).contains { revealHits($0) } == false && ts.contains { revealHits($0) }
+                        let shown = open ? ts : Array(ts.prefix(cap))
+                        ForEach(shown, id: \.self) { t in RoadTrackView(board: board, track: t, items: rows[t] ?? [], reveal: revealRef) }
+                        if ts.count > shown.count {
+                            Button { segMore.insert(pid + "/" + sg.rawValue) } label: {
+                                Text("+ \(ts.count - shown.count) more in \(sg.title.capitalized)").font(.system(size: S(12))).foregroundStyle(Brand.mute)
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 8)
+                                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line2, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                            }.buttonStyle(.plain).padding(.bottom, 8)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -313,9 +403,10 @@ struct BoardScreen: View {
     }
     func roadIn(_ st: String, area sel: String?? = nil) -> [RoadItem] {
         let sa = smartAreas, a = sel ?? area   // once, not per key result
+        let searching = !queryWords.isEmpty
         return board.roadmap.filter { r in
             guard a == nil || inArea(roadAreas(r, .some(sa)), a) else { return false }
-            guard inQuery("road:" + r.id, r.text, r.track) else { return false }
+            guard !searching || inQuery("road:" + r.id, r.text, r.track) else { return false }
             switch st {
             case "open": return r.status != "done"
             case "done": return r.status == "done"
@@ -325,7 +416,8 @@ struct BoardScreen: View {
     }
     /// Drafts first, then the chapter with the latest activity (choice chapter-order): a status change, a delivery,
     /// a session started on it. Ties keep the newest chapter first.
-    private var roadTracks: [String] {
+    private var roadTracks: [String] { roadTracks(road) }
+    private func roadTracks(_ road: [RoadItem]) -> [String] {
         let list = Array((NSOrderedSet(array: road.map(\.track)).array as! [String]).reversed())
         let drafts = Set(board.chapters.filter(\.draft).map(\.name))
         let act = board.chapterActivity()
@@ -415,33 +507,31 @@ struct TabBar: View {
     @Binding var tab: BoardTab
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(Array(BoardTab.allCases.enumerated()), id: \.element) { i, t in
+            ForEach(Array(BoardTab.shown.enumerated()), id: \.element) { i, t in
                 Button { tab = t } label: {
                     HStack(spacing: 8) {
-                        PixelIcon(name: t.icon, size: S(15)).foregroundStyle(tab == t ? t.color : t.color.opacity(0.55))
+                        let on = tab == t, ink = Color(hex: 0x1a1200)
+                        PixelIcon(name: t.icon, size: S(15)).foregroundStyle(on ? t.color : t.color.opacity(0.55))
                         Text(t.title).font(Brand.label(12)).tracking(0.9)
                         let n = badge(t)
-                        if n > 0 { Text("\(n)").font(.system(size: S(11), weight: .bold)).foregroundStyle(Color(hex: 0x1a1200)).padding(.horizontal, 5).padding(.vertical, 1).background(RoundedRectangle(cornerRadius: 4).fill(t.color)) }
+                        if n > 0 { Text("\(n)").font(.system(size: S(11), weight: .bold)).foregroundStyle(ink).padding(.horizontal, 5).padding(.vertical, 1).background(RoundedRectangle(cornerRadius: 4).fill(t.color)) }
                     }
-                    .foregroundStyle(tab == t ? Brand.cream : Brand.mute)
-                    .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 10)
-                    .overlay(alignment: .bottom) { Rectangle().fill(tab == t ? t.color : .clear).frame(height: 3) }
+                    .foregroundStyle(tab == t ? t.color : Brand.mute)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    // The active tab: a soft rounded tint of its colour, no outline, label in the colour (choice active-tab-look v3 C).
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tab == t ? t.color.opacity(0.18) : .clear))
                     .contentShape(Rectangle())
                 }.buttonStyle(SteerButton())
                 .help("\(t.title.capitalized) (⌘\(i + 1)) · ⌘[ ⌘] previous / next tab")
             }
             Spacer(minLength: 12)
-            // Toasts live here, top right above the sessions: never over the terminal you type in.
-            if let t = model.toast {
-                ToastView(toast: t, compact: true).frame(maxWidth: S(520), alignment: .trailing).layoutPriority(-1)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
+            // Toasts: a card at the bottom left of the board (ToastCard.swift, choice toast-look B).
+            PluginBar(project: board.project)            // installed standards as plug-ins + "+" (PluginBar.swift)
             PhoneStatusButton(project: board.project)   // green while the iPhone is connected; opens the pairing window
         }
-        .padding(.horizontal, 8)
-
+        // The first tab starts where the board's content starts (canvas gap + the strip's 12 pt inset).
+        .padding(.leading, Brand.canvasGap + 12).padding(.trailing, Brand.canvasGap).padding(.vertical, 6)
         .animation(.easeOut(duration: 0.2), value: model.toast)
-        .overlay(alignment: .bottom) { Rectangle().fill(Brand.line).frame(height: 1) }
     }
     /// What needs you: refine/broken + untested on To test, open choices, unreviewed requirements.
     private func badge(_ t: BoardTab) -> Int {
@@ -513,7 +603,7 @@ struct FilterBar: View {
                         .font(.system(size: S(12), weight: on ? .semibold : .regular))
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .foregroundStyle(on ? Color(hex: 0xffd27a) : n == 0 && s.0 != "all" ? Brand.mute : Brand.ink)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(on ? Brand.amberDim : .clear))
+                        .background(RoundedRectangle(cornerRadius: 9).fill(on ? Brand.amberDim : .clear))
                         .contentShape(Rectangle())
                     }.buttonStyle(SteerButton())
                 }
@@ -544,8 +634,8 @@ struct FilterBar: View {
         // Shrinks before the state segments wrap (request r261125-144246).
         .frame(minWidth: S(110), idealWidth: S(200), maxWidth: S(200))
         .layoutPriority(-1)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Brand.panel2))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(q.wrappedValue.isEmpty ? Brand.line2 : Brand.amber.opacity(0.6)))
+        .background(RoundedRectangle(cornerRadius: 9).fill(Brand.panel2))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(q.wrappedValue.isEmpty ? Brand.line2 : Brand.amber.opacity(0.6)))
     }
 
     /// "Only in Focus" checkbox on the right (request r261123-130505): focused items are always on top anyway,
@@ -664,19 +754,14 @@ struct ActionButton: View {
     var large = false
     let action: () -> Void
     var body: some View {
-        let r: CGFloat = large ? 8 : 6
-        Button(action: action) {
-            HStack(spacing: large ? 7 : 5) {
-                PixelIcon(name: icon, size: large ? 11 : 9)
-                Text(title).font(.system(size: S(large ? 13.5 : 11.5), weight: large ? .bold : .semibold))
-            }
-            .frame(maxWidth: large ? .infinity : nil)
-            .padding(.horizontal, 10).padding(.vertical, large ? 9 : 5)
-            .foregroundStyle(primary ? Color(hex: 0x1a1200) : Brand.cream)
-            .background(RoundedRectangle(cornerRadius: r).fill(primary ? Brand.amber : .clear))
-            .overlay(RoundedRectangle(cornerRadius: r).stroke(primary ? Brand.amber : Brand.line2))
-            .contentShape(Rectangle())
-        }.buttonStyle(SteerButton())
+        // Design system: primary = the pixel CTA, secondary = its outlined twin.
+        if primary {
+            PixelCTA(title: title, small: !large, icon: icon, fullWidth: large, action: action)
+        } else {
+            Button(action: action) {
+                PixelGhost(title: title, icon: icon, large: large).frame(maxWidth: large ? .infinity : nil)
+            }.buttonStyle(SteerButton())
+        }
     }
 }
 
@@ -712,8 +797,8 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 8) { content }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 9).fill(Brand.panel))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(highlight ?? Brand.line))
+            .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(highlight ?? Brand.line))
     }
 }
 
@@ -728,7 +813,7 @@ struct ChapterPiece: ViewModifier {
     enum Part { case top, middle, bottom }
     let part: Part
     func body(content: Content) -> some View {
-        let r: CGFloat = 9
+        let r: CGFloat = 14
         let shape = UnevenRoundedRectangle(topLeadingRadius: part == .top ? r : 0, bottomLeadingRadius: part == .bottom ? r : 0,
                                            bottomTrailingRadius: part == .bottom ? r : 0, topTrailingRadius: part == .top ? r : 0)
         content
@@ -792,8 +877,8 @@ struct NoteField: View {
     }
     var body: some View {
         editor
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(marked ? Brand.amber.opacity(0.8) : Brand.line2, style: StrokeStyle(lineWidth: 1, dash: marked ? [] : [3, 2])))
+            .background(RoundedRectangle(cornerRadius: 9).fill(Color.black.opacity(0.35)))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(marked ? Brand.amber.opacity(0.8) : Brand.line2, style: StrokeStyle(lineWidth: 1, dash: marked ? [] : [3, 2])))
             .focused($focused)
             .onChange(of: focusTrigger) { _, _ in focused = true }
             .onAppear { text = initial }
@@ -874,8 +959,8 @@ struct BoardImage: View {
                 }
             }
             .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(hover ? Brand.cream.opacity(0.35) : Brand.line, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(hover ? Brand.cream.opacity(0.35) : Brand.line, lineWidth: 1))
         .overlay(alignment: .bottomTrailing) { if !fit { openBadge } }
         .scaleEffect(hover ? 1.015 : 1)
         .shadow(color: .black.opacity(hover ? 0.5 : 0), radius: hover ? 8 : 0, y: hover ? 4 : 0)
@@ -921,8 +1006,11 @@ struct BoardImage: View {
     }
     /// Decode only as many pixels as the box shows on this screen (never more than the file has):
     /// sharp on Retina, and a 4K whole-window shot does not cost 4K of memory in a thumbnail.
-    static func load(_ p: String, focus: CGRect? = nil, box: CGSize? = nil, fill: Bool = false) async -> NSImage? {
+    static func load(_ p: String, focus f0: CGRect? = nil, box: CGSize? = nil, fill: Bool = false) async -> NSImage? {
         let scale = backing
+        // A little air around a focus crop (12% of its size each side): the feature in context, and a lighter zoom on
+        // low-resolution pictures.
+        let focus = f0.map { $0.insetBy(dx: -$0.width * 0.12, dy: -$0.height * 0.12).intersection(CGRect(x: 0, y: 0, width: 1, height: 1)) }
         return await Task.detached(priority: .utility) { () -> NSImage? in
             guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: p) as CFURL, nil) else { return nil }
             var maxPx = 1800
@@ -959,9 +1047,10 @@ struct ShipCard: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var board: BoardStore
     let item: ShipItem
+    var body: some View { card.linksSessions("test:" + item.id, projectId: board.project.id) }
     @State private var expanded = false
 
-    var body: some View {
+    @ViewBuilder private var card: some View {
         let pick = board.shipPick(item)
         let state = board.shipState(item)
         let prev = board.previousVerdict(item)
@@ -991,7 +1080,7 @@ struct ShipCard: View {
                  + Text(prev.note.isEmpty ? "." : ": “\(prev.note.prefix(160))\(prev.note.count > 160 ? "…" : "")”").foregroundStyle(Brand.ink.opacity(0.8)))
                     .font(.system(size: S(12))).fixedSize(horizontal: false, vertical: true)
                     .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Brand.blue.opacity(0.08)))
+                    .background(RoundedRectangle(cornerRadius: 9).fill(Brand.blue.opacity(0.08)))
             }
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(Array(item.bullets.enumerated()), id: \.offset) { _, b in
@@ -1127,8 +1216,8 @@ struct ShipCard: View {
         return Button { board.setShip(item, pick: k) } label: {
             Text(sug ? title + "  · suggested" : title).font(.system(size: S(11.5), weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 5)
                 .foregroundStyle(pick == k ? Color.black : c)
-                .background(RoundedRectangle(cornerRadius: 6).fill(pick == k ? c : sug ? c.opacity(0.15) : .clear))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(c.opacity(sug ? 1 : 0.7), lineWidth: sug ? 1.5 : 1))
+                .background(RoundedRectangle(cornerRadius: 9).fill(pick == k ? c : sug ? c.opacity(0.15) : .clear))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(c.opacity(sug ? 1 : 0.7), lineWidth: sug ? 1.5 : 1))
         }.buttonStyle(SteerButton())
     }
 
@@ -1186,7 +1275,7 @@ struct ShipTile: View {
             if let img = picture {
                 BoardImage(dir: board.project.boardDir, path: img, height: S(170), focus: item.focus[img], onOpen: openFull)
             } else {
-                RoundedRectangle(cornerRadius: 6).fill(Color.black).frame(height: S(170))
+                RoundedRectangle(cornerRadius: 9).fill(Color.black).frame(height: S(170))
                     .overlay(Text("No picture").font(.system(size: S(11))).foregroundStyle(Brand.mute))
                     .onTapGesture(perform: openFull)
             }
@@ -1240,8 +1329,8 @@ struct ShipTile: View {
             Text(title).font(.system(size: S(11.5), weight: .semibold))
                 .frame(maxWidth: .infinity).padding(.vertical, 6)
                 .foregroundStyle(pick == k ? Color.black : c)
-                .background(RoundedRectangle(cornerRadius: 6).fill(pick == k ? c : .clear))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(c.opacity(0.7)))
+                .background(RoundedRectangle(cornerRadius: 9).fill(pick == k ? c : .clear))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(c.opacity(0.7)))
         }.buttonStyle(SteerButton())
     }
     private func openFull() { model.focusItem(projectId: board.project.id, ref: "test:" + item.id) }
@@ -1409,7 +1498,7 @@ struct ReqGroupView: View {
             NoteField(placeholder: "Or answer it here…", initial: board.verdict("req:" + r.id).note) { board.setRequirement(r, pick: "change", note: $0) }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Brand.amberDim.opacity(0.45)))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.amberDim.opacity(0.45)))
     }
 
     private func proposalRow(_ r: Requirement) -> some View {
@@ -1473,14 +1562,16 @@ struct RoadTrackView: View {
     let reveal: String?
     /// The search box is set: the chapter opens on its matches (done ones too) until you fold it yourself.
     var filtering = false
-    init(board: BoardStore, track: String, items: [RoadItem], reveal: String? = nil, filtering: Bool = false) {
-        self.board = board; self.track = track; self.items = items; self.reveal = reveal; self.filtering = filtering
+    /// Starts as one line until you open it (shipped chapters on the roadmap).
+    var startsFolded = false
+    init(board: BoardStore, track: String, items: [RoadItem], reveal: String? = nil, filtering: Bool = false, startsFolded: Bool = false) {
+        self.board = board; self.track = track; self.items = items; self.reveal = reveal; self.filtering = filtering; self.startsFolded = startsFolded
     }
     private var collapsed: Bool {
         let slug = BoardFiles.slug(track)
         if let f = foldedNow, f.rev == ChapterFolds.shared.rev(board.project.id, slug) { return f.on }
         if filtering { return false }
-        return ChapterFolds.shared.isFolded(board.project.id, slug)
+        return ChapterFolds.shared.isFolded(board.project.id, slug, default: startsFolded)
     }
     private func setCollapsed(_ on: Bool) {
         let slug = BoardFiles.slug(track)
@@ -1526,8 +1617,8 @@ struct RoadTrackView: View {
                 .padding(.leading, S(26)).padding(.top, 2).padding(.bottom, 4)
         }
         .padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Brand.panel2.opacity(0.55)))
-        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Brand.line.opacity(0.8)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2.opacity(0.55)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line.opacity(0.8)))
         .overlay(alignment: .topTrailing) {
             if slot {
                 FeatureThumbs(board: board, media: m, title: g[0].text, shared: g.count)
@@ -1590,8 +1681,8 @@ struct RoadTrackView: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel2))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.amber.opacity(0.4)))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel2))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.amber.opacity(0.4)))
     }
 
     private static let order = ["done", "review", "wip", "you", "todo"]
@@ -1637,8 +1728,8 @@ struct RoadTrackView: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 9).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
     }
 
     @ViewBuilder private func full(_ all: [RoadItem], done: Int, _ prog: ChapterProgress) -> some View {
@@ -1654,6 +1745,7 @@ struct RoadTrackView: View {
                     }
                     FeatureStrip(board: board, chapter: track)
                     MockupStrip(board: board, chapter: track)
+                    ChapterRules(board: board, chapter: track)
                 }
                 Spacer(minLength: 0)
                 FocusStar(board: board, chapter: track)
@@ -1756,8 +1848,8 @@ struct RoadTrackView: View {
                 .padding(.horizontal, 6).padding(.vertical, 3).overlay(RoundedRectangle(cornerRadius: 4).stroke(Brand.green.opacity(0.7)))
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Brand.green.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.green.opacity(0.45)))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.green.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.green.opacity(0.45)))
         .transition(.scale(scale: 0.96).combined(with: .opacity))
     }
 
@@ -1773,14 +1865,14 @@ struct RoadTrackView: View {
                 Spacer()
                 Button { kinds(keep: true) } label: {
                     Text("Keep").font(.system(size: S(11.5), weight: .semibold)).foregroundStyle(Color(hex: 0x1a1200))
-                        .padding(.horizontal, 10).padding(.vertical, 4).background(RoundedRectangle(cornerRadius: 6).fill(Brand.green))
+                        .padding(.horizontal, 10).padding(.vertical, 4).background(RoundedRectangle(cornerRadius: 9).fill(Brand.green))
                 }.buttonStyle(SteerButton()).help("Keep Claude's tags; right-click any row later to change one")
                 Button("Undo") { kinds(keep: false) }.buttonStyle(SteerButton()).font(.system(size: S(11.5))).foregroundStyle(Brand.mute)
                     .help("Drop Claude's tags: back to the guess from the words")
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Brand.claude.opacity(0.07)))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.claude.opacity(0.45)))
+            .background(RoundedRectangle(cornerRadius: 12).fill(Brand.claude.opacity(0.07)))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.claude.opacity(0.45)))
         } else if info?.draft != true, all.count >= 3, all.contains(where: { $0.status != "done" }), all.allSatisfy(\.kindGuessed) {
             HStack(spacing: 8) {
                 Text("Core vs extras guessed from the words").font(.system(size: S(11))).foregroundStyle(Brand.mute)
@@ -1837,19 +1929,11 @@ struct RoadTrackView: View {
         let props = board.consolidation(track: track)
         HStack(spacing: 6) {
             Button { consolidating.toggle(); if consolidating { selected = Set(props.filter(\.sure).map(\.id)) } } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "checklist").font(.system(size: S(11), weight: .semibold))
-                    Text("Consolidate").font(.system(size: S(11.5), weight: .semibold))
-                    if !props.isEmpty { Text("\(props.count)").font(.system(size: S(10), weight: .bold)).foregroundStyle(Color(hex: 0x1a1200)).padding(.horizontal, 4).background(Capsule().fill(Brand.amber)) }
-                }
-                .foregroundStyle(Brand.cream).padding(.horizontal, 9).padding(.vertical, 5)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.line2))
+                PixelGhost(title: "Consolidate", symbol: "checklist", badge: props.count)
             }.buttonStyle(SteerButton()).help("Bring this chapter up to date: what the board already proves, then Claude for the rest")
             if done < all.count {
                 Button { markAll(all) } label: {
-                    Image(systemName: "checkmark.seal").font(.system(size: S(12), weight: .semibold))
-                        .foregroundStyle(Brand.green).padding(.horizontal, 8).padding(.vertical, 5)
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.green.opacity(0.5)))
+                    PixelGhost(title: "", symbol: "checkmark.seal", color: Brand.green, stroke: Brand.green.opacity(0.5))
                 }.buttonStyle(SteerButton()).help("Mark chapter done: every key result → done (Undo in the message)")
             }
             ActionButton(title: "Resume", primary: true) {
@@ -1988,7 +2072,7 @@ struct RoadTrackView: View {
             HStack(spacing: 8) {
                 Button { decide(true, req) } label: {
                     Text("Add to roadmap").font(.system(size: S(11.5), weight: .semibold)).foregroundStyle(Color(hex: 0x1a1200))
-                        .padding(.horizontal, 10).padding(.vertical, 5).background(RoundedRectangle(cornerRadius: 6).fill(Brand.green))
+                        .padding(.horizontal, 10).padding(.vertical, 5).background(RoundedRectangle(cornerRadius: 9).fill(Brand.green))
                 }.buttonStyle(SteerButton())
                 ClaudeButton(title: "Discuss with Claude") {
                     if let req { model.startRequestSession(projectId: board.project.id, id: req.id) }
@@ -2000,8 +2084,8 @@ struct RoadTrackView: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Brand.green.opacity(0.06)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.green.opacity(0.5)))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.green.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.green.opacity(0.5)))
     }
 
     /// What a draft adds, one "+" row each (an extra shows its kind).
@@ -2099,7 +2183,7 @@ struct Flash: ViewModifier {
     @EnvironmentObject var model: AppModel
     let ref: String
     func body(content: Content) -> some View {
-        content.overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.amber.opacity(0.8), lineWidth: 1.5)
+        content.overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.amber.opacity(0.8), lineWidth: 1.5)
             .opacity(model.highlightRef == ref ? 1 : 0)
             .animation(.easeInOut(duration: 0.35), value: model.highlightRef))
     }
@@ -2134,7 +2218,7 @@ struct TestChapter: View {
                     .font(.system(size: S(12), weight: .heavy, design: .monospaced))
                     .foregroundStyle(ok || flagged ? Color(hex: 0x1a1200) : Brand.cream)
                     .frame(width: S(22), height: S(22))
-                    .background(RoundedRectangle(cornerRadius: 6).fill(flagged ? Brand.amber : ok ? Brand.green : Color.black.opacity(0.8)))
+                    .background(RoundedRectangle(cornerRadius: 9).fill(flagged ? Brand.amber : ok ? Brand.green : Color.black.opacity(0.8)))
                     .help(count > 1 ? "Test \(index + 1) of \(count)" : "")
                 Text(test.label).font(.system(size: S(14), weight: .semibold)).foregroundStyle(.white).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -2183,8 +2267,8 @@ struct NotesForClaude: View {
                 Spacer(minLength: 0)
             }
             .padding(8)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Brand.amber.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.amber.opacity(0.45)))
+            .background(RoundedRectangle(cornerRadius: 9).fill(Brand.amber.opacity(0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.amber.opacity(0.45)))
         }
     }
 }
@@ -2202,8 +2286,8 @@ struct TestAnswerPair: View {
             Rectangle().fill(Brand.line2).frame(width: 1, height: S(26))
             seg("To refine", refine ? "pencil.circle.fill" : "pencil.circle", Brand.amber, on: refine, action: onRefine)
         }
-        .overlay(RoundedRectangle(cornerRadius: 7).stroke(refine ? Brand.amber.opacity(0.8) : ok ? Brand.green.opacity(0.8) : Brand.line2))
-        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(refine ? Brand.amber.opacity(0.8) : ok ? Brand.green.opacity(0.8) : Brand.line2))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
         .fixedSize(horizontal: !full, vertical: true)
     }
     private func seg(_ t: String, _ icon: String, _ c: Color, on: Bool, action: @escaping () -> Void) -> some View {
@@ -2238,7 +2322,7 @@ struct TestRowFrame<Side: View>: View {
                     if let img {
                         BoardImage(dir: dir, path: img, height: g.size.height, fit: true, focus: focus, onOpen: open)
                     } else {
-                        RoundedRectangle(cornerRadius: 6).fill(Color.black)
+                        RoundedRectangle(cornerRadius: 9).fill(Color.black)
                             .overlay(Text("No picture for this test").font(.system(size: S(11))).foregroundStyle(Brand.mute))
                     }
                 }
@@ -2249,8 +2333,8 @@ struct TestRowFrame<Side: View>: View {
         }
         .frame(height: Self.height)
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(accent))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel2))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent))
     }
 }
 

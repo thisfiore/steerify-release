@@ -28,7 +28,8 @@ enum RequestKind: String, CaseIterable, Identifiable {
     func destination(_ chapter: String?) -> String {
         switch self {
         case .fix, .refine: return RequestLog.fixesChapter
-        case .feature: return "New chapter · Claude drafts it, you approve"
+        // One topic, one chapter (choice request-topics, A): a feature that matches a chapter grows it.
+        case .feature: return chapter.map { "Adds to “\($0)” · a new chapter only if it is its own topic" } ?? "New chapter · Claude drafts it, you approve"
         case .task: return "Tasks · Claude does it, you check the result"
         case .question: return "A choice on the board"
         }
@@ -428,6 +429,9 @@ extension AppModel {
             if !related.isEmpty { out.append("Related To test items: " + related.map { "test:\($0.id) (\($0.title))" }.joined(separator: ", ")) }
         } else {
             out.append("Chapters on the roadmap: " + b.chapters.filter { !$0.draft }.map { "\"\($0.name)\"" }.joined(separator: ", "))
+        }
+        if r.kind == .feature, let c = r.chapter {
+            out.append("One topic, one chapter: this request belongs to \"\(c)\" (matched on the Mac, the user saw it and kept it). Add its key results there with add_roadmap_item (chapter = that exact name, kind tagged, request = \(r.id)) and its open questions as choices; do NOT add_chapter. Only if the request is clearly a different topic, draft a new chapter and say why in update_request's note.")
         }
         out.append("Follow the steerify skill, intent `intake`. When it has a home, call update_request (id \(r.id)) with status + became[] + one line of note.")
         return out.joined(separator: "\n\n")

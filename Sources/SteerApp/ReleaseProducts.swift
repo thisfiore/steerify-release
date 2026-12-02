@@ -268,8 +268,8 @@ struct ReleaseProducts: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 11).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 11).stroke(need ? Brand.amber.opacity(0.55) : Brand.line2))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(need ? Brand.amber.opacity(0.55) : Brand.line2))
     }
 
     private func line(_ mark: String, _ text: String, _ c: Color, _ tc: Color) -> some View {
@@ -437,7 +437,7 @@ struct ShipModal: View {
                 Color.black.opacity(0.62).ignoresSafeArea().onTapGesture { runs.close(k) }
                 VStack(spacing: 14) {
                     ShipPixelScene(icon: r.product.icon, phase: r.phase)
-                        .frame(width: S(384), height: S(240)).clipShape(RoundedRectangle(cornerRadius: 8))
+                        .frame(width: S(384), height: S(240)).clipShape(RoundedRectangle(cornerRadius: 12))
                     switch r.phase {
                     case .shipping:
                         Text("Shipping \(r.product.name)…").font(.system(size: S(20), weight: .heavy)).foregroundStyle(Brand.cream)
@@ -470,12 +470,8 @@ struct ShipModal: View {
                     }
                     if failed {
                         HStack(spacing: 10) {
-                            Button { runs.fixWithClaude(k, model: model) } label: {
-                                Label("Fix it with Claude", systemImage: "sparkles").font(.system(size: S(13), weight: .semibold))
-                                    .padding(.horizontal, 16).padding(.vertical, 8)
-                                    .background(RoundedRectangle(cornerRadius: 7).fill(Brand.amber)).foregroundStyle(Color(hex: 0x1a1200))
-                            }
-                            .buttonStyle(.plain).keyboardShortcut(.defaultAction)
+                            PixelCTA(title: "Fix it with Claude", color: Brand.claude, small: true, icon: "claude") { runs.fixWithClaude(k, model: model) }
+                            .keyboardShortcut(.defaultAction)
                             .help("A Claude session gets the log, finds why it stopped, fixes it and ships again")
                             if let sid = r.shell, model.sessions.contains(where: { $0.id == sid }) {
                                 Button { model.selectedSession[r.projectId] = sid; runs.close(k) } label: {
@@ -494,15 +490,15 @@ struct ShipModal: View {
                         Text(r.phase == .shipping ? "Keep working · I'll tell you" : "Nice")
                             .font(.system(size: S(13), weight: .semibold))
                             .padding(.horizontal, 18).padding(.vertical, 8)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(r.phase == .shipping ? Brand.panel2 : Brand.amber))
+                            .background(RoundedRectangle(cornerRadius: 10).fill(r.phase == .shipping ? Brand.panel2 : Brand.amber))
                             .foregroundStyle(r.phase == .shipping ? Brand.cream : Color(hex: 0x1a1200))
                     }
                     .buttonStyle(.plain).keyboardShortcut(.defaultAction)
                     }
                 }
                 .padding(26)
-                .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(r.phase == .shipping ? Brand.line2 : Brand.amber.opacity(0.7)))
+                .background(RoundedRectangle(cornerRadius: 22).fill(Brand.panel))
+                .overlay(RoundedRectangle(cornerRadius: 22).stroke(r.phase == .shipping ? Brand.line2 : Brand.amber.opacity(0.7)))
                 .shadow(color: .black.opacity(0.5), radius: 30, y: 10)
                 .transition(.scale(scale: 0.92).combined(with: .opacity))
             }
@@ -636,7 +632,7 @@ struct ShippingCard: View {
             }
             ShipStrip(icon: product.icon, phase: run.phase)
                 .frame(maxWidth: .infinity).frame(height: S(78))
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: 9))
                 .contentShape(Rectangle()).onTapGesture { runs.shown = run.key }
                 .help("Open the shipping window")
             steps
@@ -662,8 +658,8 @@ struct ShippingCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 11).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 11).stroke(tint.opacity(done != nil ? 0.8 : 0.6), lineWidth: done != nil ? 1.5 : 1))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(tint.opacity(done != nil ? 0.8 : 0.6), lineWidth: done != nil ? 1.5 : 1))
         .animation(.spring(duration: 0.35), value: run.phase)
     }
 

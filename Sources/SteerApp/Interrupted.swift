@@ -359,7 +359,7 @@ struct ResumeInterruptedSheet: View {
                 HarbourWake(boats: r.found.map { $0.tick }, sailing: r.sailing)
                     .aspectRatio(150.0 / 46.0, contentMode: .fit).frame(maxWidth: .infinity)
                     .overlay(alignment: .bottom) { LinearGradient(colors: [.clear, Brand.bg], startPoint: .top, endPoint: .bottom).frame(height: S(26)) }
-                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 14, topTrailingRadius: 14))
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22))
                 VStack(alignment: .leading, spacing: 6) {
                     Text("BACK FROM A RESTART").font(Brand.label(10.5)).tracking(1.4).foregroundStyle(Brand.amber)
                     Text(r.sailing ? "\(picked) session\(picked == 1 ? "" : "s") setting sail"
@@ -390,8 +390,8 @@ struct ResumeInterruptedSheet: View {
                 .overlay(alignment: .top) { Rectangle().fill(Brand.line).frame(height: 1) }
             }
             .frame(width: S(640))
-            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.bg))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.amber.opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 22).fill(Brand.bg))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.amber.opacity(0.35)))
             .shadow(color: .black.opacity(0.6), radius: 30, y: 10)
             .onExitCommand { if !r.sailing { r.close() } }
         }
@@ -423,8 +423,8 @@ struct ResumeInterruptedSheet: View {
                 Text(s.detail).font(.system(size: S(11), design: .monospaced)).foregroundStyle(Brand.mute).lineLimit(1)
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(s.tick ? Brand.amber.opacity(0.25) : Brand.line))
+            .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(s.tick ? Brand.amber.opacity(0.25) : Brand.line))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

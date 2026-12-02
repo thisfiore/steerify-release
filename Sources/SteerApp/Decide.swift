@@ -32,6 +32,7 @@ struct DecisionCard: View {
     @State private var loaded = false
     @State private var reopened = false
     @State private var mock: BoardOption?
+    @State private var showMore = false
     @State private var showWhy = false
     @FocusState private var noteFocused: Bool
     @ObservedObject private var snaps = MockSnapshots.shared
@@ -59,6 +60,7 @@ struct DecisionCard: View {
             if decided && !reopened && !changed { folded } else { guided(decided) }
         }
         .popover(item: $mock) { o in MockView(dir: board.project.boardDir, option: o).frame(width: 1080, height: 709) }
+        .linksSessions("choice:" + d.id, projectId: board.project.id)
         // Start drawing every option's picture now (not only the one shown), so Preview has B and C at once.
         .onAppear { if !decided { load(); _ = images } }
         .onChange(of: board.loadedAt) { _, _ in
@@ -72,7 +74,7 @@ struct DecisionCard: View {
         draftPick = savedPick; draftPicks = savedPicks; draftMix = savedMix; draftNote = savedNote
         // Nothing answered yet: the suggested option starts picked, so one Save (⌘↩) agrees with it.
         if !d.multi, savedPick == nil, savedNote.isEmpty, !board.isDecided(d), let rec = d.options.first(where: { $0.rec }) { draftPick = rec.id }
-        focus = (savedPick != "__note" ? savedPick : nil) ?? stage?.id
+        focus = (savedPick != "__note" && savedPick != "__more" ? savedPick : nil) ?? stage?.id
         loaded = true
     }
 
@@ -85,12 +87,12 @@ struct DecisionCard: View {
             if let o = pick ?? picks.first, let v = visual(o) {
                 BoardImage(dir: board.project.boardDir, path: v, height: S(78), fit: true, onOpen: { openPreview(v) }).frame(width: S(124))
             } else {
-                RoundedRectangle(cornerRadius: 6).fill(Brand.panel2).frame(width: S(124), height: S(78))
+                RoundedRectangle(cornerRadius: 9).fill(Brand.panel2).frame(width: S(124), height: S(78))
                     .overlay(Image(systemName: "text.quote").font(.system(size: S(18))).foregroundStyle(Brand.mute))
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Pill(text: "decided", color: Brand.green)
+                    if savedPick == "__more" { Pill(text: "new options asked", color: Brand.violet) } else { Pill(text: "decided", color: Brand.green) }
                     ForEach(d.areas, id: \.self) { Text(board.areaName($0)).font(.system(size: S(11))).foregroundStyle(Brand.mute) }
                 }
                 Text(d.title).font(.system(size: S(13.5), weight: .semibold)).foregroundStyle(.white).lineLimit(1)
@@ -100,6 +102,8 @@ struct DecisionCard: View {
                             + Text(savedMix.isEmpty ? "" : " + " + savedMix.compactMap { id in d.options.first { $0.id == id }.map { Self.letter($0, in: d) } }.sorted().joined(separator: " + ")).foregroundStyle(Brand.blue)
                     } else if !picks.isEmpty {
                         Text("You chose ").foregroundStyle(Brand.mute) + Text(picks.map(\.label).joined(separator: ", ")).bold().foregroundStyle(Brand.cream)
+                    } else if savedPick == "__more" {
+                        Text("Claude brings a new round of options").foregroundStyle(Brand.mute)
                     } else {
                         Text("Answered in your own words").foregroundStyle(Brand.mute)
                     }
@@ -132,8 +136,8 @@ struct DecisionCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
     }
 
     // MARK: Guided (open)
@@ -178,8 +182,8 @@ struct DecisionCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(decided ? Brand.line : Brand.amber.opacity(0.45)))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(decided ? Brand.line : Brand.amber.opacity(0.45)))
     }
 
     /// 1 Look · 2 Choose · 3 Done: where you are in the decision.
@@ -250,10 +254,10 @@ struct DecisionCard: View {
                                    if o.proto != nil && !NSEvent.modifierFlags.contains(.command) { model.choiceLive = ChoiceLiveOpen(projectId: board.project.id, decision: d.id, option: o.id) } else { openPreview(v) }
                                }, openLabel: o.proto != nil ? "Open live" : "Preview")
                 } else if o.mockHTML != nil || o.proto != nil {
-                    RoundedRectangle(cornerRadius: 6).fill(Color.black).frame(height: S(380))
+                    RoundedRectangle(cornerRadius: 9).fill(Color.black).frame(height: S(380))
                         .overlay(VStack(spacing: 8) { ProgressView().controlSize(.small); Text("Drawing the mockup…").font(.system(size: S(11))).foregroundStyle(Brand.mute) })
                 } else {
-                    RoundedRectangle(cornerRadius: 6).fill(Color.black).frame(height: S(160))
+                    RoundedRectangle(cornerRadius: 9).fill(Color.black).frame(height: S(160))
                         .overlay(Text(Self.letter(o, in: d)).font(.system(size: S(80), weight: .black, design: .monospaced)).foregroundStyle(Brand.line2))
                 }
             }
@@ -289,8 +293,8 @@ struct DecisionCard: View {
                             Text(mixed ? "✓ Blended in" : "+ Blend into my choice").font(.system(size: S(11.5), weight: .semibold))
                                 .foregroundStyle(mixed ? Color.black : Brand.blue)
                                 .padding(.horizontal, 10).padding(.vertical, 4)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(mixed ? Brand.blue : .clear))
-                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.blue.opacity(0.7)))
+                                .background(RoundedRectangle(cornerRadius: 9).fill(mixed ? Brand.blue : .clear))
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.blue.opacity(0.7)))
                         }.buttonStyle(SteerButton()).help("Take something from this option too; say what in the note")
                     }
                 }
@@ -298,8 +302,8 @@ struct DecisionCard: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
-        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel2))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(chosen ? Brand.amber.opacity(0.8) : mixed ? Brand.blue.opacity(0.8) : Brand.line, lineWidth: chosen || mixed ? 1.5 : 1))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel2))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(chosen ? Brand.amber.opacity(0.8) : mixed ? Brand.blue.opacity(0.8) : Brand.line, lineWidth: chosen || mixed ? 1.5 : 1))
     }
 
     /// All options at once, one row each: a radio (or a checkbox for `multi`), letter, name, suggested; the points as
@@ -377,8 +381,8 @@ struct DecisionCard: View {
                         Text(mixed ? "✓ Blended in" : "+ Blend in").font(.system(size: S(11), weight: .semibold))
                             .foregroundStyle(mixed ? Color.black : Brand.blue)
                             .padding(.horizontal, 9).padding(.vertical, 4)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(mixed ? Brand.blue : .clear))
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.blue.opacity(0.7)))
+                            .background(RoundedRectangle(cornerRadius: 9).fill(mixed ? Brand.blue : .clear))
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.blue.opacity(0.7)))
                     }.buttonStyle(SteerButton()).help("Take something from this option too; say what in the note")
                 }
             }
@@ -386,8 +390,8 @@ struct DecisionCard: View {
         }
         .padding(8).padding(.bottom, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(chosen ? Brand.amberDim.opacity(0.5) : Brand.panel2))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(chosen ? Brand.amber.opacity(0.8) : mixed ? Brand.blue.opacity(0.8) : Brand.line, lineWidth: chosen || mixed ? 1.5 : 1))
+        .background(RoundedRectangle(cornerRadius: 14).fill(chosen ? Brand.amberDim.opacity(0.5) : Brand.panel2))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(chosen ? Brand.amber.opacity(0.8) : mixed ? Brand.blue.opacity(0.8) : Brand.line, lineWidth: chosen || mixed ? 1.5 : 1))
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.easeOut(duration: 0.12)) { choose(o) } }
         .pointerStyle(.link)
@@ -429,13 +433,14 @@ struct DecisionCard: View {
                 Spacer()
             }
             HStack(alignment: .center, spacing: 12) {
-                TextField(!draftMix.isEmpty ? "What to take from each? (e.g. A's layout with B's colours)" : draftPick == nil && draftPicks.isEmpty ? "None fits? Say it in your own words…" : "Add a note for Claude (optional)…", text: $draftNote, axis: .vertical)
-                    .textFieldStyle(.plain).font(.system(size: S(12.5))).lineLimit(1...6)
+                // A text view that wraps and grows (1–6 lines, then scrolls): a vertical TextField in this row
+                // scrolled sideways on one line instead (request r261129-114937).
+                GrowingNote(placeholder: !draftMix.isEmpty ? "What to take from each? (e.g. A's layout with B's colours)" : draftPick == nil && draftPicks.isEmpty ? "None fits? Say it in your own words…" : "Add a note for Claude (optional)…",
+                            text: $draftNote, size: S(12.5), maxLines: 6)
                     .focused($noteFocused)
-                    .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(noteFocused ? Brand.amber.opacity(0.7) : Brand.line2))
-                    .onSubmit { if NSEvent.modifierFlags.contains(.command) { done() } }
+                    .padding(.horizontal, 5).padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.35)))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(noteFocused ? Brand.amber.opacity(0.7) : Brand.line2))
                     .frame(maxWidth: S(620))
                 if buildNext {
                     PixelCTA(title: Self.buildTitle(d, board: board), color: Brand.claude, icon: "claude") { model.start(projectId: board.project.id, item: ref, intent: .build) }
@@ -448,15 +453,16 @@ struct DecisionCard: View {
                         .help("Save your answer (⌘↩ while typing)")
                 }
                 Spacer(minLength: 0)
+                moreMenu
                 ClaudeButton(title: "Discuss") { model.start(projectId: board.project.id, item: ref, intent: .look) }
                     .help("Talk this choice through with Claude")
-                Button(board.isParked(d) ? "Recover" : "Park") { board.setParked(d, !board.isParked(d)) }
-                    .buttonStyle(SteerButton()).font(.system(size: S(12))).foregroundStyle(Brand.mute)
+                Button { board.setParked(d, !board.isParked(d)) } label: { PixelGhost(title: board.isParked(d) ? "Recover" : "Park", color: Brand.mute) }
+                    .buttonStyle(SteerButton())
                     .help(board.isParked(d) ? "Back to the open choices" : "Park for later")
             }
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.amberDim.opacity(canSave ? 0.55 : 0.25)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.amberDim.opacity(canSave ? 0.55 : 0.25)))
     }
 
     private var summary: String {
@@ -465,6 +471,47 @@ struct DecisionCard: View {
         guard let p = draftPick else { return draftNote.isEmpty ? "nothing chosen yet" : "your own words" }
         let mix = d.options.filter { draftMix.contains($0.id) }.map { Self.letter($0, in: d) }
         return L(p) + (mix.isEmpty ? "" : "  + " + mix.joined(separator: " + "))
+    }
+
+    /// "Keep A, give me other options": the answer asks for a new round of options instead of a build (pick `__more`);
+    /// the asking session revises the choice and it comes back open (request 29 Nov: design choices often need a round).
+    private var moreMenu: some View {
+        Button { showMore.toggle() } label: { PixelGhost(title: "More options ▾", color: Brand.violet) }
+            .buttonStyle(SteerButton())
+            .help("Not ready to pick: Claude brings a new round of options (your note goes with it)")
+            .popover(isPresented: $showMore, arrowEdge: .top) { morePanel.padding(10) }
+    }
+
+    @ViewBuilder private var morePanel: some View {
+        let keep = (draftPick ?? savedPick).flatMap { id in d.options.first { $0.id == id } }
+        VStack(alignment: .leading, spacing: 4) {
+            Text("NEW ROUND OF OPTIONS").font(Brand.label(8.5)).tracking(0.8).foregroundStyle(Brand.violet).padding(.bottom, 2)
+            if let k = keep {
+                let L = Self.letter(k, in: d) + " · " + Self.name(k)
+                moreRow("Keep \(L), more like it", "Keep \(L): show me 2–3 more options in its direction (same idea, different looks).")
+                moreRow("Keep \(L), change what my note says", "Keep \(L) as the base and change what my note says; show 2–3 versions.")
+            }
+            moreRow("None fits: new directions", "None of these fits: propose 2–3 new directions.")
+            if d.options.count > 1 { moreRow("Mix two (say which in the note)", "Mix the options my note names; show 2–3 blends.") }
+            Text(draftNote.isEmpty ? "Your note box goes with it." : "Your note goes with it.").font(.system(size: S(10.5))).foregroundStyle(Brand.mute).padding(.top, 2)
+        }
+        .frame(width: S(300), alignment: .leading)
+    }
+
+    private func moreRow(_ title: String, _ what: String) -> some View {
+        Button { showMore = false; askMore(what) } label: {
+            Text(title).font(.system(size: S(12.5), weight: .medium)).foregroundStyle(Brand.ink)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Brand.panel2))
+        }.buttonStyle(.plain)
+    }
+
+    private func askMore(_ what: String) {
+        let note = draftNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        board.setChoice(d, pick: "__more", note: what + (note.isEmpty ? "" : " " + note))
+        draftPick = nil; draftMix.removeAll()
+        model.showToast("“\(d.title.prefix(48))” · new options asked")
+        withAnimation(.easeOut(duration: 0.2)) { reopened = false }
     }
 
     // MARK: Actions
@@ -507,6 +554,7 @@ struct DecisionCard: View {
     /// The build button names the saved answer: "Build A with note", "Build A + C", "Build my answer".
     static func buildTitle(_ d: BoardDecision, board: BoardStore) -> String {
         let v = board.verdict(d.id)
+        if v.pickString == "__more" { return "Get new options" }
         let note = !v.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let ids: [String] = d.multi ? ((v.pick as? [String]) ?? []) : (v.pickString.map { [$0] + board.mix(d) } ?? [])
         let letters = d.options.filter { ids.contains($0.id) }.map { letter($0, in: d) }
@@ -536,5 +584,36 @@ struct DecisionCard: View {
                                      dir: board.project.boardDir, images: images, index: images.firstIndex(of: img) ?? 0, version: nil,
                                      startInNoteMode: NSEvent.modifierFlags.contains(.command),
                                      refresh: { [self] in images })
+    }
+}
+
+/// A note box that wraps words and grows with them (up to `maxLines`, then scrolls inside). Return makes a new
+/// line; ⌘↩ is left to the button next to it. Sized by an invisible copy of the text, so the height follows the
+/// real wrapping at the box's width.
+struct GrowingNote: View {
+    let placeholder: String
+    @Binding var text: String
+    var size: CGFloat = 12.5
+    var maxLines: Int = 6
+    var body: some View {
+        // The invisible copy sets the size; the editor only fills it (in a ZStack it took all 6 lines at once).
+        Text(text.isEmpty ? " " : text + (text.hasSuffix("\n") ? " " : ""))
+            .font(.system(size: size)).lineLimit(1...maxLines)
+            .padding(.horizontal, 5).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .hidden()
+            .overlay {
+                TextEditor(text: $text)
+                    .font(.system(size: size))
+                    .scrollContentBackground(.hidden)
+                    .scrollIndicators(.automatic)
+                    .padding(.vertical, 6)
+            }
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(placeholder).font(.system(size: size)).foregroundStyle(.tertiary).lineLimit(1)
+                        .padding(.horizontal, 5).padding(.vertical, 6).allowsHitTesting(false)
+                }
+            }
     }
 }

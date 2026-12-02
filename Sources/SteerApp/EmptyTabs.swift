@@ -223,8 +223,8 @@ struct TabGuideCard: View {
                             .background(RoundedRectangle(cornerRadius: 4).fill(kind.color.opacity(0.12)))
                     }
                     .padding(.horizontal, 10).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.line2, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line2, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
                 }
             }
             HStack(alignment: .top, spacing: 6) {
@@ -234,8 +234,8 @@ struct TabGuideCard: View {
             .padding(.top, 4)
         }
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel2.opacity(0.6)))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Brand.panel2.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.line))
     }
 }
 
@@ -306,8 +306,8 @@ struct LeftOffSection: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.line))
+        .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.line))
     }
 
     static let order = ["Sessions", "To test", "Choices", "Chapters", "Roadmap", "Questions", "Other"]

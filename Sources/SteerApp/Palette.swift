@@ -252,10 +252,15 @@ enum PaletteIndex {
             cmd("reload", "Reload board", "Read the board files again", "⌘R", "refresh") { $0.reloadBoard() },
             cmd("add", "Add project…", "Open another steered workspace", "⇧⌘O", "workspace folder") { $0.addWorkspace() },
             cmd("recipe", "New project from a recipe…", "A guided start for one build of the book AI Traction", nil, "recipe book template starter guided") { $0.galleryTab = "recipes"; $0.recipesOpen = true },
+            cmd("design", "Design system", "Colours, type, icons, components and UX patterns of this project", nil, "design system gallery components tokens colours ux patterns style") { m in
+                if let p = m.project, FileManager.default.fileExists(atPath: (p.boardDir as NSString).appendingPathComponent("mockups/design-system/mockup.json")) {
+                    m.mockupOpen = MockupOpen(projectId: p.id, mockup: "design-system")
+                } else { m.galleryTab = "standards"; m.recipesOpen = true }
+            },
             cmd("standards", "Add a standard to this project…", "Feedback from your users and more: Claude installs it", nil, "standard feedback widget roadmap install") { $0.galleryTab = "standards"; $0.recipesOpen = true },
             cmd("demo", "Try the demo project", "Tiny Todo: a small todo app with a real board", nil, "example sample tutorial") { $0.openDemo() },
             cmd("settings", "Settings…", "Text size, sessions, shortcuts", "⌘,", "preferences") { _ in NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) },
-        ] + BoardTab.allCases.enumerated().map { tab($1, $0 + 1) }
+        ] + BoardTab.shown.enumerated().map { tab($1, $0 + 1) }
     }
 
     static func words(_ q: String) -> [String] { fold(q).split(separator: " ").map { squash(String($0)) }.filter { !$0.isEmpty } }
@@ -345,9 +350,9 @@ struct PaletteView: View {
                     Divider().overlay(Brand.line)
                     footer
                 }
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color(hex: 0x101216)))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line2))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .background(RoundedRectangle(cornerRadius: 22).fill(Color(hex: 0x101216)))
+                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.line2))
+                .clipShape(RoundedRectangle(cornerRadius: 22))
                 .shadow(color: .black.opacity(0.7), radius: 40, y: 16)
                 .frame(width: min(S(940), geo.size.width - 60))
                 .padding(.top, max(40, geo.size.height * 0.09))
@@ -542,8 +547,8 @@ struct PaletteView: View {
                         }
                     }
                     if let img = h.image {
-                        BoardImage(dir: h.boardDir, path: img, height: S(150)).clipShape(RoundedRectangle(cornerRadius: 6))
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.line))
+                        BoardImage(dir: h.boardDir, path: img, height: S(150)).clipShape(RoundedRectangle(cornerRadius: 9))
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line))
                     }
                     if !h.body.isEmpty {
                         Text(PaletteIndex.lit(String(h.body.prefix(520)), query, base: Brand.ink.opacity(0.8))).font(.system(size: S(12)))

@@ -155,7 +155,12 @@ final class ChapterFolds {
         folded[project] = s
         return s
     }
-    func isFolded(_ project: String, _ slug: String) -> Bool { load(project).contains(slug) }
+    /// `default`: how a chapter starts when you never folded or opened it (shipped chapters start as one line).
+    /// "!slug" remembers a chapter you opened yourself, so it stays open against that default.
+    func isFolded(_ project: String, _ slug: String, default d: Bool = false) -> Bool {
+        let s = load(project)
+        return s.contains(slug) ? true : s.contains("!" + slug) ? false : d
+    }
     /// How many times this chapter's fold was set in this run: a row keeps its own click only while this has not moved
     /// (a jump to a key result opens its chapter from outside the row).
     private var revs: [String: Int] = [:]
@@ -163,7 +168,7 @@ final class ChapterFolds {
     func set(_ project: String, _ slug: String, folded on: Bool) {
         revs[project + "/" + slug, default: 0] += 1
         var s = load(project)
-        if on { s.insert(slug) } else { s.remove(slug) }
+        if on { s.insert(slug); s.remove("!" + slug) } else { s.remove(slug); s.insert("!" + slug) }
         folded[project] = s
         Prefs.store.set(s.sorted().joined(separator: "\n"), forKey: key(project))
     }

@@ -180,8 +180,8 @@ struct ProjectCard: View {
             }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Brand.line))
+        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line))
     }
 
     private func stat(_ icon: String, _ n: Int, _ label: String, _ t: BoardTab) -> some View {

@@ -58,8 +58,8 @@ struct RequestsWaiting: View {
                 BugSquashButton(project: project).padding(.top, 4)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Brand.panel.opacity(0.6)))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0xc4a7ff).opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel.opacity(0.6)))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(hex: 0xc4a7ff).opacity(0.35)))
             .padding(.bottom, 8)
         }
     }
@@ -169,9 +169,9 @@ struct RequestsListView: View {
                         .font(.system(size: S(10.5))).foregroundStyle(Brand.mute)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.vertical, 9)
                 }
-                .background(RoundedRectangle(cornerRadius: 14).fill(Color(hex: 0x101216)))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line2))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .background(RoundedRectangle(cornerRadius: 22).fill(Color(hex: 0x101216)))
+                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Brand.line2))
+                .clipShape(RoundedRectangle(cornerRadius: 22))
                 .shadow(color: .black.opacity(0.7), radius: 40, y: 16)
                 .frame(width: min(S(860), geo.size.width - 60))
                 .padding(.top, max(40, geo.size.height * 0.09))
