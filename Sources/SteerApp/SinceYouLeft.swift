@@ -46,22 +46,46 @@ final class SinceYouLeft: ObservableObject {
 
     /// On open / coming back / switching project: build the brief if you were away long enough and something moved.
     func check(_ model: AppModel, force since: Date? = nil) {
-        guard let p = model.project else { return }
+        // At launch the startup card runs first; it calls this once the app is ready (Startup.swift).
+        guard Startup.shared.ready, let p = model.project else { return }
         let seen = since ?? Self.lastSeen(p.id)
         Self.markSeen(p.id)
         guard let seen, since != nil || Date().timeIntervalSince(seen) >= Self.threshold else { return }
+        // Prepared by the startup card (built and summarised while it showed): open it now, as it is.
+        if let pre = Self.prepared, pre.projectId == p.id, abs(pre.since.timeIntervalSince(seen)) < 120 {
+            Self.prepared = nil
+            brief = pre
+            return
+        }
+        Self.prepared = nil
         var b = Self.build(model, p, since: seen)
         guard !b.chapters.isEmpty else { return }
-        brief = b
+        // Opened complete (request r261204-185712): the lines are summarised first, never changed under you.
+        // Only when the startup cap was hit does it open at once and fill in, as before.
+        let progressive = Startup.shared.timedOut && brief == nil
+        if progressive { brief = b }
         Task {
             for i in b.chapters.indices {
                 let c = b.chapters[i]
                 guard let s = await Self.summarise(c) else { continue }
                 b.chapters[i].line1 = s; b.chapters[i].ai = true
-                if brief?.id == b.id { brief = b }
+                if progressive, brief?.id == b.id { brief = b }
             }
+            if !progressive, model.selectedProjectId == b.projectId { brief = b }
         }
     }
+
+    /// The brief the startup card builds and summarises ahead, without marking anything seen; `check` opens it as is.
+    static var prepared: SinceBrief?
+    /// The brief as it would open now (nil: away too short or nothing moved), lines not summarised yet.
+    static func draft(_ model: AppModel, force since: Date? = nil) -> SinceBrief? {
+        guard let p = model.project, let seen = since ?? lastSeen(p.id),
+              since != nil || Date().timeIntervalSince(seen) >= threshold else { return nil }
+        let b = build(model, p, since: seen)
+        return b.chapters.isEmpty ? nil : b
+    }
+    /// Chapters whose line Apple Intelligence writes (the others stay plain facts): what `summarise` answers.
+    static func needsSummary(_ c: ChapterNews) -> Bool { LocalAI.ready && c.total > 0 && c.facts.count > 1 }
     func close() { if let id = brief?.projectId { Self.markSeen(id) }; brief = nil }
 
     // MARK: Facts

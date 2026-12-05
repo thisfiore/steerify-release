@@ -15,7 +15,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const j = (f) => JSON.parse(readFileSync(join(root, '.steerify', f), 'utf8'));
+// The live board: release.sh runs in a clean release copy and passes the main checkout's board (newest verdicts).
+const board = process.env.STEERIFY_RELEASE_BOARD || join(root, '.steerify');
+const j = (f) => JSON.parse(readFileSync(join(board, f), 'utf8'));
 const args = process.argv.slice(2);
 const appOnly = args.includes('--app');
 const [version, since = ''] = args.filter((a) => !a.startsWith('--'));

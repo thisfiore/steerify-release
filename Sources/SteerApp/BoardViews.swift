@@ -195,7 +195,12 @@ struct BoardScreen: View {
                     // +15 MB a second). Each chapter is a header, one row per key result and a footer (ChapterPiece),
                     // so only what is on screen is built and a change in the app redraws only that.
                     Group {
-                        if tab == .road { LazyVStack(spacing: 0) { list } } else { LazyVStack(spacing: 10) { list } }
+                        if tab == .road { LazyVStack(spacing: 0) { list } }
+                        // Open choices are never lazy: such a card is tall and lays its steps in a row or a column (ViewThatFits),
+                        // and the lazy list got stuck placing it for ever while scrolling (2 Dec, main thread 100%, twice;
+                        // the roadmap's freeze of 21 Nov). The decided ones are small equal rows: lazy, inside `list`.
+                        else if tab == .choice { VStack(spacing: 10) { list } }
+                        else { LazyVStack(spacing: 10) { list } }
                     }
                     .padding(12)
                 }
@@ -264,9 +269,14 @@ struct BoardScreen: View {
             }
             if ships.isEmpty { EmptyBoard(projectId: board.project.id, title: state == "open" ? "NOTHING TO TEST" : "NOTHING HERE", line: "Claude is either working or sleeping.", kind: .test) }
         case .choice:
-            if !choices.isEmpty { OnbFirstCard(kind: .choice) }   // first time: what picking does
-            ForEach(choices) { DecisionCard(board: board, d: $0).id("choice:" + $0.id).flash("choice:" + $0.id) }
-            if choices.isEmpty { EmptyBoard(projectId: board.project.id, title: "NO OPEN CHOICES", line: "You are, briefly, unblocking no one.", kind: .choice) }
+            let all = choices
+            if !all.isEmpty { OnbFirstCard(kind: .choice) }   // first time: what picking does
+            let tall = all.filter { !board.isDecided($0) }, folded = all.filter { board.isDecided($0) }
+            ForEach(tall) { DecisionCard(board: board, d: $0).id("choice:" + $0.id).flash("choice:" + $0.id) }
+            if !folded.isEmpty {
+                LazyVStack(spacing: 10) { ForEach(folded) { DecisionCard(board: board, d: $0).id("choice:" + $0.id).flash("choice:" + $0.id) } }
+            }
+            if all.isEmpty { EmptyBoard(projectId: board.project.id, title: "NO OPEN CHOICES", line: "You are, briefly, unblocking no one.", kind: .choice) }
         case .req:
             ForEach(reqGroups, id: \.self) { g in ReqGroupView(board: board, group: g, items: reqs.filter { $0.group == g }) }
             if reqs.isEmpty { EmptyBoard(projectId: board.project.id, title: "NOTHING TO REVIEW", line: "Every requirement has an answer. Suspicious, but nice.", kind: .req) }
@@ -373,6 +383,13 @@ struct BoardScreen: View {
         }
     }
     func choicesIn(_ st: String, area sel: String?? = nil) -> [BoardDecision] {
+        let list = choicesFiltered(st, area: sel)
+        // Decided / All: last updated first (request r261203-191528); ties keep the newest choice first.
+        guard st == "decided" || st == "all" else { return list }
+        let at = list.map(board.choiceUpdated)
+        return list.indices.sorted { (at[$0], $1) > (at[$1], $0) }.map { list[$0] }
+    }
+    private func choicesFiltered(_ st: String, area sel: String?? = nil) -> [BoardDecision] {
         board.decisions.filter { d in
             guard inArea(d.areas, sel ?? area), focusOK("choice:" + d.id), inQuery("choice:" + d.id, d.title, d.why) else { return false }
             switch st {
@@ -537,12 +554,13 @@ struct TabBar: View {
     private func badge(_ t: BoardTab) -> Int {
         switch t {
         case .ready: return model.groupedNudges(board.project.id).count + model.releasable(board.project.id).count + model.waitingRequests(board.project).count
-        case .test: return board.ships.filter { [.toTest, .retest].contains(board.shipState($0)) }.count
-        case .choice: return board.decisions.filter { !board.isDecided($0) && !board.isParked($0) }.count
-        case .req: return board.requirements.filter { $0.status == "question" && board.isOpen($0) }.count
+        // Board-only counts: once per board change, not on every change of the app.
+        case .test: return board.memoized("badge:test", durable: true) { board.ships.filter { [.toTest, .retest].contains(board.shipState($0)) }.count }
+        case .choice: return board.memoized("badge:choice", durable: true) { board.decisions.filter { !board.isDecided($0) && !board.isParked($0) }.count }
+        case .req: return board.memoized("badge:req", durable: true) { board.requirements.filter { $0.status == "question" && board.isOpen($0) }.count }
         case .road: return 0
         case .task: return TaskStore.load(board.project.boardDir).runs.filter { $0.status == "done" || $0.status == "noresult" }.count
-        case .release: return board.ships.filter { board.goesInRelease($0) }.count
+        case .release: return board.memoized("badge:release", durable: true) { board.ships.filter { board.goesInRelease($0) }.count }
         }
     }
 }
@@ -1090,7 +1108,7 @@ struct ShipCard: View {
                     }
                 }
             }.help(BoardText.plain(item.what))
-            KindLine(kind: item.kind, waits: state == .afterRelease, live: item.status == "live")
+            KindLine(kind: item.kind, waits: state == .afterRelease, live: item.status == "live", prodTests: item.tests.contains(where: \.prod))
 
             if state == .toTest || state == .retest { ShotIssues(board: board, item: item) }
             let pinCount = board.pins("test:" + item.id).count
@@ -1253,8 +1271,11 @@ struct KindLine: View {
     let kind: TestKind
     var waits = false
     var live = false
+    var prodTests = false
     var body: some View {
-        let text = waits ? TestKind.waitsLine : kind == .online && live ? "Live now · test it there · OK closes it" : kind.okDoes
+        let prodNow = live && prodTests
+        let text = waits ? TestKind.waitsLine : prodNow ? "Live now · check the prod test · Looks right closes it"
+            : kind == .online && live ? "Live now · test it there · OK closes it" : kind.okDoes
         HStack(spacing: 7) {
             Image(systemName: waits ? "hourglass" : "arrow.right.circle").font(.system(size: S(10.5)))
             Text(text).font(.system(size: S(11.5)))
@@ -1272,7 +1293,9 @@ struct ShipTile: View {
         let pick = board.shipPick(item)
         let state = board.shipState(item)
         Card(highlight: state == .toTest || state == .retest ? Brand.blue.opacity(0.55) : nil) {
-            if let img = picture {
+            if let run = item.tests.first?.run {
+                TestRunPanel(run: run, compact: true, onOpen: openFull).frame(height: S(170))
+            } else if let img = picture {
                 BoardImage(dir: board.project.boardDir, path: img, height: S(170), focus: item.focus[img], onOpen: openFull)
             } else {
                 RoundedRectangle(cornerRadius: 9).fill(Color.black).frame(height: S(170))
@@ -2211,7 +2234,10 @@ struct TestChapter: View {
         let note = feedback?.note ?? ""
         let flagged = refine || !note.isEmpty
         let accent: Color = flagged ? Brand.amber : ok ? Brand.green : Brand.line2
-        TestRowFrame(dir: board.project.boardDir, img: test.img, focus: test.img.flatMap { item.focus[$0] }, accent: accent.opacity(ok || flagged ? 0.6 : 1),
+        // Two tests per feature: a prod test waits for the release, then it is the one to check.
+        let locked = test.prod && item.status != "live"
+        let staged = item.tests.contains(where: \.prod)
+        TestRowFrame(dir: board.project.boardDir, img: test.img, focus: test.img.flatMap { item.focus[$0] }, run: test.run, accent: accent.opacity(ok || flagged ? 0.6 : 1),
                      open: { if let img = test.img { openPicture(img) } }) {
             HStack(alignment: .top, spacing: 8) {
                 Text("\(index + 1)")
@@ -2223,6 +2249,15 @@ struct TestChapter: View {
                 Text(test.label).font(.system(size: S(14), weight: .semibold)).foregroundStyle(.white).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if staged {
+                let live = item.status == "live"
+                Text(test.prod ? (live ? "② PROD · NOW" : "② PROD · AFTER RELEASE 🔒") : (live ? "① LOCAL · ✓ DONE" : "① LOCAL · NOW"))
+                    .font(Brand.label(8.5)).tracking(0.8)
+                    .foregroundStyle(test.prod ? (live ? Brand.green : Brand.mute) : (live ? Brand.mute : Brand.blue))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 4).fill((test.prod ? (live ? Brand.green : Brand.mute) : Brand.blue).opacity(0.14)))
+                    .help(test.prod ? "A prod test: it comes back here once the feature is live" : "Tested before the release")
+            }
             if let c = test.check {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "eye").font(.system(size: S(10.5))).foregroundStyle(Brand.mute)
@@ -2233,18 +2268,24 @@ struct TestChapter: View {
             // One full-width button that says where the test runs (request r261127-184321); no link → the picture.
             let raw = test.url.map { TestEnvs.boardFile($0, board: board.project.boardDir) ?? $0 }
             let place = TestWhere.of(raw, item: item, envs: TestEnvs.load(board.project.boardDir))
+            if !locked && !(place == .picture && test.run != nil && test.img == nil) {   // a test run with no link: nothing to open
             SmartTestButton(url: place == .picture ? nil : raw.flatMap(URL.init(string:)), raw: raw, place: place,
                             openPicture: test.img.map { img in { openPicture(img) } })
+            }
             // The note box is always there and takes the rest of the row: writing a note is one click.
-            NoteField(placeholder: flagged ? "What should change? Claude reads it" : "What is off?", initial: note, fill: true,
-                      focusTrigger: focusNote, marked: flagged) { board.setTest(item, index: index, note: $0) }
+            if !locked { NoteField(placeholder: flagged ? "What should change? Claude reads it" : "What is off?", initial: note, fill: true,
+                      focusTrigger: focusNote, marked: flagged) { board.setTest(item, index: index, note: $0) } }
             // Under the note box: Looks right | To refine (request r261122-095541). One or the other, never both.
+            if locked {
+                Text("Comes back here once it is live").font(.system(size: S(11.5))).foregroundStyle(Brand.mute)
+            } else {
             TestAnswerPair(ok: ok, refine: flagged,
                            onOK: { board.setTest(item, index: index, ok: !ok) },
                            onRefine: {
                                if flagged && note.isEmpty { board.setTest(item, index: index, refine: false) }
                                else { if !flagged { board.setTest(item, index: index, refine: true) }; focusNote += 1 }
                            }, full: true)
+            }
         }
     }
 }
@@ -2310,6 +2351,7 @@ struct TestRowFrame<Side: View>: View {
     let dir: String
     let img: String?
     let focus: CGRect?
+    var run: TestRun? = nil      // an automated test run: its panel takes the box, whatever the picture
     let accent: Color
     let open: () -> Void
     @ViewBuilder let side: Side
@@ -2319,7 +2361,9 @@ struct TestRowFrame<Side: View>: View {
         GeometryReader { g in
             HStack(alignment: .top, spacing: 14) {
                 Group {
-                    if let img {
+                    if let run {
+                        TestRunPanel(run: run)
+                    } else if let img {
                         BoardImage(dir: dir, path: img, height: g.size.height, fit: true, focus: focus, onOpen: open)
                     } else {
                         RoundedRectangle(cornerRadius: 9).fill(Color.black)

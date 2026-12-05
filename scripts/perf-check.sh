@@ -2,14 +2,15 @@
 # Performance check: the key areas of the app timed on a copy of this project's real board, against the budgets in
 # scripts/perf-budgets.json. Runs before every release (scripts/release.sh) and before delivering a feature.
 #   scripts/perf-check.sh             build, then check (exit 1 if a budget is broken)
-#   scripts/perf-check.sh --no-build  use build/Steerify.app as it is
+#   scripts/perf-check.sh --no-build  use build/test/Steerify.app as it is
 # Each result is appended to .steerify/perf.jsonl (date, version, commit, numbers), so every build's speed is kept.
 # Runs as test copies (--background, own settings, copied boards): your projects, sessions and settings are untouched.
 set -e
 cd "$(dirname "$0")/.."
 BUILD=1; [ "$1" = "--no-build" ] && BUILD=0
-[ $BUILD = 1 ] && scripts/bundle.sh >/dev/null
-BIN=build/Steerify.app/Contents/MacOS/Steerify
+# Its own copy (build/test): rebuilding build/Steerify.app replaced the app you run and made it quit.
+[ $BUILD = 1 ] && STEERIFY_APP_OUT=build/test/Steerify.app scripts/bundle.sh >/dev/null
+BIN=${STEERIFY_PERF_BIN:-build/test/Steerify.app/Contents/MacOS/Steerify}   # STEERIFY_PERF_BIN (with --no-build): another copy
 BUDGETS=$PWD/${STEERIFY_PERF_BUDGETS:-scripts/perf-budgets.json}   # another file only to test the check itself
 [ -x $BIN ] || { echo "no $BIN"; exit 1; }
 

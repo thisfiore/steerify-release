@@ -110,7 +110,7 @@ final class TerminalSession: NSObject, ObservableObject, Identifiable, LocalProc
             // Remote Control: the session can be continued in the Claude app; its link is read off the screen below.
             let rc = Prefs.remoteControlOn && !dry ? ["--remote-control", Self.shellQuote(String(title.prefix(60)))] : []
             let line = (["claude", "--settings", Self.shellQuote(SessionHooks.settings.path),
-                         "--mcp-config", Self.shellQuote(SessionHooks.mcpConfig.path)] + rc + (command ?? []).map { $0.hasPrefix("-") ? $0 : Self.shellQuote($0) }).joined(separator: " ")
+                         "--mcp-config", Self.shellQuote(SessionHooks.mcpConfig.path)] + rc + Effort.args(command ?? [], ref: item?.ref, also: alsoRefs, boardDir: boardDir).map { $0.hasPrefix("-") ? $0 : Self.shellQuote($0) }).joined(separator: " ")
             if !rc.isEmpty { watchRemoteLink(v) }
             // Dry (test copies): echo what would run; STEERIFY_DRY_LOG set → the same lines go to that file too.
             var full = dry ? "{ echo " + Self.shellQuote(line) + "; pwd; git branch --show-current; env | grep ^STEERIFY_ | sort; }" : line

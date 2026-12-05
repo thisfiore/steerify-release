@@ -28,6 +28,7 @@ extension AppModel {
             let v = b.verdict("ship:" + s.id)
             guard v.v == s.version, let at = v.at else { continue }
             let n = b.shipNotes(s).count, withNotes = n == 0 ? "" : " · \(n) note\(n == 1 ? "" : "s")"
+            if b.prodRefined(s) { out.append(("test:" + s.id, s.title, "Prod test to refine" + withNotes, .fix, at)); continue }
             switch b.effectivePick(s) {
             case "refine": out.append(("test:" + s.id, s.title, "Refine" + withNotes, .fix, at))
             case "broken": out.append(("test:" + s.id, s.title, "Broken" + withNotes, .fix, at))
@@ -352,6 +353,22 @@ extension AppModel {
     /// One line for Claude when you left notes on a To test item: how many, where, and that each one is a change to make
     /// whatever you pressed (OK included). nil = no notes.
     func notesHint(_ ref: String, in p: Project) -> String? {
+        // Mockup rule (chapter The core loop): a core key result of a feature chapter is built to an approved mockup.
+        if ref.hasPrefix("road:") || ref.hasPrefix("track:") {
+            let b = board(for: p)
+            let chapter = ref.hasPrefix("road:") ? b.roadmap.first { "road:" + $0.id == ref }.flatMap { $0.isCore ? $0.track : nil }
+                : b.chapters.first { "track:" + BoardFiles.slug($0.name) == ref }?.name
+            guard let ch = chapter, ch != RequestLog.fixesChapter else { return nil }
+            let ms = b.mockups(chapter: ch)
+            if ms.isEmpty {
+                return "Mockup rule: \"\(ch)\" has no mockup yet. If this work adds or changes a screen or a flow, first make a realistic mockup in the project kit (add_mockup, chapter = that name, focus on the key part), deliver it as kind design, and build only after the user says Looks right on it."
+            }
+            let parts = ms.map { m -> String in
+                let v = b.mockupVerdict(m), pins = m.current.map { b.mockupPins(m, version: $0.v).count } ?? 0
+                return "mockup:\(m.id) v\(m.current?.v ?? 1) (" + (v.ok ? "Looks right" : "not approved yet") + (pins > 0 ? ", \(pins) notes" : "") + ")"
+            }
+            return "Build to the chapter's mockups: " + parts.joined(separator: ", ") + " (get_item mockup:<id> for the screens and notes)."
+        }
         if ref.hasPrefix("choice:") {
             // "More options": a new round of options, not a build.
             let b = board(for: p), id = String(ref.dropFirst(7))

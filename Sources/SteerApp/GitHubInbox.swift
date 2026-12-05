@@ -128,6 +128,7 @@ final class GitHubInboxClock {
     var running = false
     var observing = false
     var last: [String: Date] = [:]
+    var waiters: [() -> Void] = []   // forced checks asked while a run was going: told when it ends
 }
 
 @MainActor
@@ -137,21 +138,23 @@ extension AppModel {
         guard !c.observing else { return }
         c.observing = true
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.syncGitHubIssues(); self?.syncFeedbackInbox() }
+            MainActor.assumeIsolated { self?.syncGitHubIssues(); self?.syncFeedbackInbox(); self?.syncReviews() }
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.syncGitHubIssues(); self?.syncFeedbackInbox() }
+            MainActor.assumeIsolated { self?.syncGitHubIssues(); self?.syncFeedbackInbox(); self?.syncReviews() }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.syncGitHubIssues(); self?.syncFeedbackInbox() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.syncGitHubIssues(); self?.syncFeedbackInbox(); self?.syncReviews() }
         feedbackInboxTestHook()   // FeedbackInbox.swift: the users' feedback inbox runs on the same clock
         branchGuardTestHook()     // BranchGuard.swift
         answerSendTestHook()      // Answers.swift
+        shareReviewTestHook()     // Review.swift
         startAnswersLiveCheck()   // Answers.swift: replies set to Send when live go out once the fix is live
     }
 
     /// `force`: ignore the 10-minute spacing (the --github-inbox test hook).
     func syncGitHubIssues(force: Bool = false, done: (() -> Void)? = nil) {
         let c = GitHubInboxClock.shared
+        if c.running, force, let done { c.waiters.append(done); return }   // the run going now answers this one too
         guard TaskClock.enabled || force, !c.running else { done?(); return }
         let due = projects.compactMap { p -> (Project, String)? in
             guard let r = GitHubInbox.repo(p) else { return nil }
@@ -179,6 +182,7 @@ extension AppModel {
             }
             c.running = false
             done?()
+            let w = c.waiters; c.waiters = []; w.forEach { $0() }
         }
     }
 
@@ -211,5 +215,41 @@ extension AppModel {
         }
         let msg = n == 1 ? "1 new GitHub issue on \(p.name): it's in Requests" : "\(n) new GitHub issues on \(p.name): they're in Requests"
         _ = SteerifyMCP.call("notify", ["message": msg], board: p.boardDir)
+    }
+}
+
+// MARK: - Check now (request: "check for new bugs when we open the bug modal and the All requests modal")
+
+/// Both inboxes (GitHub issues + the users' feedback form) checked at once when a modal that lists bugs opens.
+/// The modals show "Checking…" while it runs; new bugs land in them as soon as they are filed.
+@MainActor
+final class InboxCheck: ObservableObject {
+    static let shared = InboxCheck()
+    @Published var running = false
+    @Published var found = 0          // requests filed by the last check (the modal says "N new")
+    var last: [String: Date] = [:]
+    static let minGap: TimeInterval = 20   // opening and closing a modal again and again doesn't hammer GitHub / the relay
+}
+
+@MainActor
+extension AppModel {
+    func checkInboxesNow(_ p: Project, done: (() -> Void)? = nil) {
+        let c = InboxCheck.shared
+        if c.running { done?(); return }
+        if let t = c.last[p.id], Date().timeIntervalSince(t) < InboxCheck.minGap { done?(); return }
+        c.last[p.id] = Date()
+        c.running = true; c.found = 0
+        let before = RequestLog.raw(p.boardDir).count
+        var left = 2
+        let one = { [weak self] in
+            left -= 1
+            guard left == 0 else { return }
+            c.found = max(0, RequestLog.raw(p.boardDir).count - before)
+            c.running = false
+            if c.found > 0 { self?.board(for: p).reload() }
+            done?()
+        }
+        syncGitHubIssues(force: true) { one() }
+        syncFeedbackInbox(force: true) { one() }
     }
 }

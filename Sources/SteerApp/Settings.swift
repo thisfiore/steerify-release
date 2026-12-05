@@ -17,6 +17,8 @@ enum Prefs {
     static var remoteControlOn: Bool { store.object(forKey: remoteControl) as? Bool ?? true }
     static let terminalOverlay = "terminalOverlay" // recap card + recent screenshots over Claude sessions (TerminalOverlay.swift)
     static let autoConsolidate = "autoConsolidate" // Roadmap counts down and applies sure proposals by itself (on by default)
+    static let effortStart = "effortStart"     // suggest | last: what the request sheet's effort starts on (Effort.swift)
+    static let lastEffort = "lastEffort"       // the effort of the last request you sent
 
     static let defaultTerminal = 0.30
     static let terminalRange = 0.18...0.55
@@ -166,13 +168,13 @@ struct SettingsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Sessions").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Brand.ink)
-                            Text("Tabs on top or a list beside the terminal · ⌘B").font(.system(size: 11)).foregroundStyle(Brand.mute)
+                            Text("Gallery of cards (default), or the terminal with tabs on top / a list beside · ⇧⌘B, ⌘B").font(.system(size: 11)).foregroundStyle(Brand.mute)
                         }
                         Spacer()
-                        Picker("", selection: Binding(get: { SessionLayout(rawValue: Prefs.store.string(forKey: "sessionLayout") ?? "") ?? .list },
+                        Picker("", selection: Binding(get: { SessionLayout(rawValue: Prefs.store.string(forKey: "sessionLayout") ?? "") ?? .cards },
                                                       set: { Prefs.store.set($0.rawValue, forKey: "sessionLayout") })) {
                             ForEach(SessionLayout.allCases, id: \.self) { Text($0.title).tag($0) }
-                        }.labelsHidden().pickerStyle(.segmented).frame(width: 220)
+                        }.labelsHidden().pickerStyle(.segmented).frame(width: 270)
                     }
                 }
             }
@@ -188,6 +190,8 @@ struct SettingsView: View {
                     pref("terminal", "Hover a card: show its session", "Hovering a To test card or a choice already lights up its session in the list. With this on, the terminal also shows that session while you hover, then goes back.", $hoverPeek)
                     divider
                     pref("terminal", "Recap and screenshots over the terminal", "Coming back to a session after 5 min shows where it is (a title and 2 lines, made on this Mac). Your last 3 screenshots float above the prompt: click one to paste it.", $terminalOverlay)
+                    divider
+                    EffortStartRow()
                 }
             }
             group("TEST LINKS", nil) {

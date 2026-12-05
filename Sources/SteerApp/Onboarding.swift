@@ -68,14 +68,31 @@ struct OnbAnchorKey: PreferenceKey {
     }
 }
 
+/// The guide over the board. The anchors are read only during the step that points at a button: an
+/// overlayPreferenceValue over the board made SwiftUI merge the key across every card on every scroll frame
+/// (a quarter of a To test scroll frame), even with nobody writing it.
+struct OnbOverlay: ViewModifier {
+    @ObservedObject private var onb = Onboarding.shared
+    let board: BoardStore; let projectId: String
+    @ViewBuilder func body(content: Content) -> some View {
+        if onb.step == .resume {
+            content.overlayPreferenceValue(OnbAnchorKey.self) { OnboardingHost(board: board, anchors: $0).id(projectId) }
+        } else {
+            content.overlay { OnboardingHost(board: board, anchors: [:]).id(projectId) }
+        }
+    }
+}
+
 /// Marks the Resume button of the chapter the mate points at.
 struct OnbResumeAnchor: ViewModifier {
     @ObservedObject private var onb = Onboarding.shared
     let track: String
-    func body(content: Content) -> some View {
-        content.anchorPreference(key: OnbAnchorKey.self, value: .bounds) {
-            onb.step == .resume && onb.target == track ? ["resume": $0] : [:]
-        }
+    // Only the one button the mate points at writes an anchor, and only during that step: an anchor on every chapter
+    // made SwiftUI re-reduce the preference over the whole list on every scroll frame.
+    @ViewBuilder func body(content: Content) -> some View {
+        if onb.step == .resume && onb.target == track {
+            content.anchorPreference(key: OnbAnchorKey.self, value: .bounds) { ["resume": $0] }
+        } else { content }
     }
 }
 
@@ -231,6 +248,7 @@ struct OnboardingHost: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var onb = Onboarding.shared
     @ObservedObject private var since = SinceYouLeft.shared   // the guide waits for "Since you left" to close
+    @ObservedObject private var startup = Startup.shared      // … and for the startup card (Startup.swift)
     @ObservedObject var board: BoardStore
     let anchors: [String: Anchor<CGRect>]
     @State private var pulse = false
@@ -238,7 +256,7 @@ struct OnboardingHost: View {
     private var p: Project { board.project }
     private var ready: Bool {
         ProjectSetup.phase(board, model) == .board && !ProjectSetup.isBlank(board) && model.requestProjectId == nil
-            && !model.paletteOpen && model.preview == nil && since.brief == nil
+            && !model.paletteOpen && model.preview == nil && since.brief == nil && startup.ready
     }
 
     var body: some View {
@@ -390,14 +408,15 @@ struct OnbRequestTip: View {
 // MARK: - First choice / first item to test: what happens when you answer (once each)
 
 struct OnbFirstCard: View {
-    enum Kind: String { case choice, test }
+    enum Kind: String { case choice, test, gallery }
     let kind: Kind
+    var width: CGFloat = 640
     @ObservedObject private var onb = Onboarding.shared
     var body: some View {
         if onb.shouldExplain(kind.rawValue) {
             HStack(spacing: 0) {
-                FrenkSays(mood: kind == .choice ? .brow : .squint, title: kind == .choice ? "Your first choice" : "Your first test",
-                          say: say, dots: "first time only", width: 640, face: 96) {
+                FrenkSays(mood: kind == .choice ? .brow : .squint, title: title,
+                          say: say, dots: "first time only", width: width, face: kind == .gallery ? 72 : 96) {
                     MateButton(title: "Got it") { withAnimation { onb.markSeen(kind.rawValue) } }
                 }
                 Spacer(minLength: 0)
@@ -406,8 +425,11 @@ struct OnbFirstCard: View {
             .transition(.opacity)
         }
     }
+    private var title: String { ["choice": "Your first choice", "test": "Your first test", "gallery": "Your sessions, as a gallery"][kind.rawValue]! }
     private var say: String {
         switch kind {
+        case .gallery:
+            return "Every Claude session is a card, grouped by what it needs: **Needs you** first, then **Working**. Click a card for its terminal, click outside to close it. Prefer the classic view? The **▦ ▭** switch up here flips to the terminal (⌘⇧B); Settings → Look picks the default."
         case .choice:
             return "Claude stopped: only you can decide this one (yes, the power). Look at the options, **pick one**, mix them with a note. Claude builds your pick and brings it to **To test**."
         case .test:

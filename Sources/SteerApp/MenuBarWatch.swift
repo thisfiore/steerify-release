@@ -42,6 +42,53 @@ import AppKit
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { try? p.run() }
     }
 
+    /// The app you use forgets every other copy macOS knows under its own bundle id (a profiling or test copy made
+    /// with `cp -R build/Steerify.app …`, whatever its name). Two apps with one identity is what makes macOS 26
+    /// Control Centre hide the wheel for good (seen 22 Nov with the release id, 4 Dec with a "Prof.app" .dev copy).
+    /// Runs off the main thread (the LaunchServices dump takes ~3 s); returns through `done` the paths it forgot.
+    static func forgetTwins(done: (([String]) -> Void)? = nil) {
+        guard !isTestCopy, let id = Bundle.main.bundleIdentifier else { return }
+        let own = Bundle.main.bundleURL.resolvingSymlinksInPath().path
+        let ls = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+        DispatchQueue.global(qos: .utility).async {
+            let p = Process(), pipe = Pipe()
+            p.executableURL = URL(fileURLWithPath: ls)
+            p.arguments = ["-dump"]
+            p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
+            guard (try? p.run()) != nil else { return }
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            let twins = twinPaths(in: String(decoding: data, as: UTF8.self), id: id, own: own)
+            for t in twins {
+                let u = Process()
+                u.executableURL = URL(fileURLWithPath: ls)
+                u.arguments = ["-u", t]
+                u.standardOutput = FileHandle.nullDevice; u.standardError = FileHandle.nullDevice
+                try? u.run(); u.waitUntilExit()
+                NSLog("menu bar: forgot a second copy of \(id) at \(t)")
+            }
+            if let done { DispatchQueue.main.async { done(twins) } }
+        }
+    }
+
+    /// Paths of the bundles registered with `id` other than `own`, from an `lsregister -dump` (each record lists its
+    /// `path:` before its `identifier:`).
+    nonisolated static func twinPaths(in dump: String, id: String, own: String) -> [String] {
+        var path: String?, out: [String] = []
+        for line in dump.split(separator: "\n", omittingEmptySubsequences: true) {
+            if line.hasPrefix("path:") {
+                var v = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+                if let r = v.range(of: " (0x", options: .backwards) { v = String(v[..<r.lowerBound]) }
+                path = v
+            } else if line.hasPrefix("identifier:"), let p = path {
+                let v = line.dropFirst(11).trimmingCharacters(in: .whitespaces)
+                if v == id, p.hasSuffix(".app"), URL(fileURLWithPath: p).resolvingSymlinksInPath().path != own, !out.contains(p) { out.append(p) }
+                path = nil
+            }
+        }
+        return out
+    }
+
     /// `--fake-menubar-hidden`: the strip as it looks when macOS hides the wheel (screenshots of test copies).
     private init() { hidden = CommandLine.arguments.contains("--fake-menubar-hidden") }
 
@@ -50,6 +97,11 @@ import AppKit
         started = true
         // The status item's window appears a moment after launch; check once it has settled.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.attach() }
+        // Another copy with this identity hid the wheel: forget it, then put the wheel back.
+        Self.forgetTwins { [weak self] twins in
+            guard let self, !twins.isEmpty else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if self.hidden { self.showAgain() } }
+        }
     }
 
     private func attach() {

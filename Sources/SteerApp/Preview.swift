@@ -509,6 +509,13 @@ struct PreviewOverlay: View {
                         Text(c).font(.system(size: S(12))).foregroundStyle(Brand.ink.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                // The card's Test button (request r261203-193738): open the test where it runs. The picture is already here.
+                let raw = t.url.map { TestEnvs.boardFile($0, board: state.dir) ?? $0 }
+                let place = TestWhere.of(raw, item: s, envs: TestEnvs.load(state.dir))
+                if place != .picture {
+                    SmartTestButton(url: raw.flatMap(URL.init(string:)), raw: raw, place: place, openPicture: nil,
+                                    beforeInApp: { close() })
+                }
                 let ok = fb?.ok == true, note = fb?.note ?? ""
                 let flagged = board.testRefines(s).contains(i)
                 NoteField(placeholder: flagged ? "What should change? Claude reads it" : "What is wrong with this test?", initial: note,

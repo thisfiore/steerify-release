@@ -22,11 +22,16 @@ struct AutoConsolidateBar: View {
     @State private var before: [(String, String)] = []
     @State private var doneLeft = 30
     static let seconds = 10
+    /// Speed benches (perf-check.sh) measure scrolling and app changes on a steady board: the countdown would apply
+    /// its moves mid-run and time the reloads instead.
+    static let benchRun = ["--scroll-bench", "--churn-bench", "--switch-bench"].contains { CommandLine.arguments.contains($0) }
 
     /// Sure proposals over every chapter (not the filtered view: the countdown is about the whole roadmap).
     private var props: [RoadProposal] {
-        let tracks = NSOrderedSet(array: board.roadmap.map(\.track)).array as? [String] ?? []
-        return tracks.flatMap { board.consolidation(track: $0) }.filter(\.sure)
+        board.memoized("autocons:sure", durable: true) {   // once per board change, not on every app change
+            let tracks = NSOrderedSet(array: board.roadmap.map(\.track)).array as? [String] ?? []
+            return tracks.flatMap { board.consolidation(track: $0) }.filter(\.sure)
+        }
     }
     private static func signature(_ ps: [RoadProposal]) -> String { ps.map(\.id).sorted().joined(separator: "|") }
     private var cancelKey: String { "autocons.cancelled." + board.project.id }
@@ -76,7 +81,7 @@ struct AutoConsolidateBar: View {
 
     private func start(_ sig: String) {
         guard !sig.isEmpty else { if phase == .counting { phase = .idle }; return }
-        guard sig != cancelled, autoOn else { phase = .idle; return }   // Settings off: only the quiet line
+        guard sig != cancelled, autoOn, !Self.benchRun else { phase = .idle; return }   // Settings off: only the quiet line
         counted = sig; left = Self.seconds; phase = .counting
     }
 

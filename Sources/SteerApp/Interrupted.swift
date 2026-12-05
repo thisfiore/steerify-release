@@ -175,13 +175,16 @@ final class ResumeInterrupted: ObservableObject {
     @Published var reading = false        // Apple Intelligence still reading
     @Published var sailing = false        // Resume pressed: sails up, boats leave
     var demo = false
+    /// Apple Intelligence reading the cut-off sessions: the startup card waits for it (Startup.swift).
+    private(set) var classifying: Task<Void, Never>?
 
     func present(_ list: [InterruptedSession]) {
         guard !list.isEmpty else { return }
         found = list
-        open = true
         NSLog("resume-interrupted: offered \(list.count): " + list.map { "\($0.claudeId.prefix(8)) \($0.why.rawValue) tick=\($0.tick)" }.joined(separator: ", "))
-        Task { await classify() }
+        classifying = Task { await classify() }
+        // At launch it opens with the startup card's "ready", already read: never ticks changing under you.
+        Startup.shared.whenReady { [weak self] in self?.open = true }
     }
 
     /// Apple Intelligence on the last turn: mid-work, finished, or waiting on you (+ what it was doing).

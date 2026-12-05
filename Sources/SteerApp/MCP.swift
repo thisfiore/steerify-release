@@ -56,10 +56,10 @@ enum SteerifyMCP {
          "description": "One board item with the user's verdict, notes, per-test notes and notes pinned on pictures. ref = test:<id> | choice:<id> | req:<id> | track:<slug> (roadmap chapter + items) | reqs:<slug> (requirements chapter).",
          "inputSchema": schema(["ref": str], ["ref"])],
         ["name": "deliver",
-         "description": "Put finished, tested work on the To test tab (same fields as deliver.mjs: id, title, area, status, kind (design = a mockup to approve, OK builds it | local = on the Mac / local server, OK sends it to the release | stage | prod = testable only once released: waits for the release, then comes back to To test), what, tested[], howTo[], tests[{label,url,check,img,focus?}], shots[{img,caption,focus?}], issues[], repos[], road: <exact roadmap item text> or a list, choices: [ids of the choices this builds], reqs: [ids of the requirements this delivery meets], notesDone: [one line per note of the version before (get_item → user_notes order: card, tests, pinned), what you did, ≤ 8 words]). Always set road so Steerify can mark the roadmap when the user approves, choices when you built a choice (it then stops offering Build my pick), and reqs so the user's OK marks those requirements built. Same id = new version. what = 2–4 bullet lines (\"- Export button on Orders\\n- Uses your filters\"), each ≤ 6 words, no prose. Pictures full size and on the feature: crop each test picture to the feature at 2× (Retina), or give focus: [x,y,w,h] 0–1; never a whole window. Tests short and visual.",
+         "description": "Put finished, tested work on the To test tab (same fields as deliver.mjs: id, title, area, status, kind (design = a mockup to approve, OK builds it | local = on the Mac / local server, OK sends it to the release | stage | prod = testable only once released: waits for the release, then comes back to To test), what, tested[], howTo[], tests[{label,url,check,img,focus?,result?}] (two tests per feature: at least one local test now and one with when: \"prod\" — the live address and what to check once released; it stays locked until the item is live, then comes back to To test; no prod test possible → noProd: \"<why>\"), shots[{img,caption,focus?}], issues[], repos[], road: <exact roadmap item text> or a list, choices: [ids of the choices this builds], reqs: [ids of the requirements this delivery meets], notesDone: [one line per note of the version before (get_item → user_notes order: card, tests, pinned), what you did, ≤ 8 words]). Always set road so Steerify can mark the roadmap when the user approves, choices when you built a choice (it then stops offering Build my pick), and reqs so the user's OK marks those requirements built. Same id = new version. what = 2–4 bullet lines (\"- Export button on Orders\\n- Uses your filters\"), each ≤ 6 words, no prose. Pictures full size and on the feature: crop each test picture to the feature at 2× (Retina), or give focus: [x,y,w,h] 0–1; never a whole window. An automated test run is never a screenshot of a terminal: give the test result: {cmd, passed, failed, skipped?, seconds?, before?: {passed, failed, error}, suites: [{name, passed, failed}]} with the real numbers and no img; Steerify draws it. Tests short and visual.",
          "inputSchema": schema(["item": ["type": "object"]], ["item"])],
         ["name": "ask_choice",
-         "description": "Add a choice for the user to board.json decisions: {id, areas[], tags[], title, why, options:[{id,label,rec,points[],mock|shot|proto}]} with 2–4 options and exactly one rec:true. For UI choices use proto: a live prototype built with the project kit, \"protos/<choice id>.html?v=<A|B|C>\" (see kit/README.md in the board). Keep building what does not depend on it.",
+         "description": "Add a choice for the user to board.json decisions: {id, areas[], tags[], title, why, options:[{id,label,rec,points[],mock|shot|proto}]} with 2–4 options and exactly one rec:true. For UI choices use proto: a live prototype built with the project kit, \"protos/<choice id>.html?v=<A|B|C>\" (see kit/README.md in the board). For how something works (a flow, a pipeline, who does what) give each option a `scheme` instead of a mock: {title?, nodes: [{id, label (≤ 26 chars), sub? (≤ 34), who: you|mac|claude|board|user|phone|server|other, tag?}], edges: [[from, to, label?]], key?: the node the decision is about, note?: one line (≤ 110)}, and optionally the decision's `schemeToday` (how it works now); Steerify draws them all in one standard look (live, notes on the boxes). Every option needs pros and cons: `pros: [...]`, `cons: [...]` (short, ≤ 6 words each; shown ✓ green / ✕ red on Mac and iPhone), plus `points` for anything neutral. When one part of an option's picture or prototype is what decides, give the option `focus: [x, y, w, h]` (0–1 of the 16:10 screen) and `focusLabel` (≤ 6 words): the card zooms on it, the live view frames it. Keep building what does not depend on it.",
          "inputSchema": schema(["decision": ["type": "object"]], ["decision"])],
         ["name": "set_roadmap_status",
          "description": "Set the status of a roadmap item (todo | wip | review | done | you). item = exact text or its slug. Mark done only with evidence (approved delivery, commit, deploy).",
@@ -171,6 +171,10 @@ enum SteerifyMCP {
                     wrong.append("test \(i + 1): no case \"\(cid)\" in this board. Write cases/\(cid)/case.json ({title, item}) and cases/\(cid)/board/ (the Lab's board files) first")
                 }
             }
+            // A test run is drawn from its numbers: wrong ones are sent back, not drawn.
+            for (i, t) in testList.enumerated() {
+                if let res = t["result"], !(res is NSNull), let why = TestRun.problem(res) { return ("Not delivered: test \(i + 1): \(why)", true) }
+            }
             let reach = TestEnvs.reach(tests: testList)
             wrong += reach.broken
             if !wrong.isEmpty {
@@ -179,6 +183,12 @@ enum SteerifyMCP {
                         + "\nThis project's environments: " + TestEnvs.describe(envs), true)
             }
             var r = node(board, "deliver.mjs", [jsonString(item)])
+            // Two tests per feature: a local test now and a prod test once live (or a word on why not).
+            if !r.1, ["local", "mac", nil].contains((item["kind"] as? String)?.lowercased()), item["keepVerdict"] == nil,
+               !testList.contains(where: { ["prod", "production", "live"].contains((($0["when"] ?? $0["stage"]) as? String ?? "").lowercased()) }),
+               (item["noProd"] as? String ?? "").isEmpty {
+                r.0 += "\n\nNo prod test: a feature gets a local test now and a prod test once live (a test with when: \"prod\", the live address, what to check). Add one and deliver again with the same id, or say why not with noProd: \"<one line>\"."
+            }
             if !r.1, !reach.down.isEmpty {
                 r.0 += "\n\nThese test links did not answer just now (server stopped?). Start it, or the user's Test it button will not work:\n"
                     + reach.down.map { "- " + $0 }.joined(separator: "\n")
@@ -193,16 +203,31 @@ enum SteerifyMCP {
             let shots = (item["shots"] as? [[String: Any]] ?? []).compactMap { $0["img"] as? String }
             let focused = Set(((item["tests"] as? [[String: Any]] ?? []) + (item["shots"] as? [[String: Any]] ?? []))
                 .filter { $0["focus"] != nil }.compactMap { $0["img"] as? String })
-            let issues = ShotCheck.basic(dir: board, shots: shots, tests: tests, focused: focused)
+            let runs = Set(testList.indices.filter { TestRun(testList[$0]["result"]) != nil })
+            let issues = ShotCheck.basic(dir: board, shots: shots, tests: tests, focused: focused, runs: runs)
             guard !r.1, !issues.isEmpty else { return r }
             return (r.0 + "\n\nPicture check found \(issues.count) problem(s), fix them and deliver again with the same id:\n"
                     + issues.map { "- " + ($0.test.map { "test \($0 + 1)" } ?? "screenshot") + ($0.img.map { " (\($0))" } ?? "") + ": " + $0.problem }.joined(separator: "\n"), false)
         case "ask_choice":
-            guard let d = a["decision"] as? [String: Any], d["id"] != nil, d["title"] != nil,
+            guard var d = a["decision"] as? [String: Any], d["id"] != nil, d["title"] != nil,
                   let opts = d["options"] as? [[String: Any]], (2...4).contains(opts.count) else {
                 return ("decision needs id, title and 2–4 options", true)
             }
             guard opts.filter({ $0["rec"] as? Bool == true }).count == 1 else { return ("exactly one option needs rec: true", true) }
+            // Pros and cons on every option (chapter The core loop): `pros` / `cons` become ✓ / ✕ points; each option needs both.
+            if var os = d["options"] as? [[String: Any]] {
+                var missing: [String] = []
+                for i in os.indices {
+                    var pts = os[i]["points"] as? [String] ?? []
+                    pts += (os[i]["pros"] as? [String] ?? []).map { "✓ " + $0 } + (os[i]["cons"] as? [String] ?? []).map { "✕ " + $0 }
+                    os[i]["points"] = pts; os[i]["pros"] = nil; os[i]["cons"] = nil
+                    if !pts.contains(where: { $0.hasPrefix("✓") }) || !pts.contains(where: { $0.hasPrefix("✕") }) { missing.append("\(os[i]["id"] ?? "?")") }
+                }
+                if !missing.isEmpty { return ("Every option needs at least one pro and one con (pros: [...], cons: [...], or points starting with ✓ / ✕). Missing on: " + missing.joined(separator: ", "), true) }
+                d["options"] = os
+            }
+            // How something works: options carry a `scheme` spec, drawn by the scheme standard (SchemeStandard.swift).
+            if let problems = SchemeStandard.apply(&d, board: board) { return (problems, true) }
             if let problems = ChoiceVisuals.problems(d, board: board) { return (problems, true) }
             let r = editBoard(board, """
                 const d = \(jsonString(d)); d.added = d.added || new Date().toISOString().slice(0,10);
@@ -361,7 +386,10 @@ enum SteerifyMCP {
                 }
                 out = 'draft chapter ' + name + ' (' + items.length + ' key results, ' + reqs.length + ' requirements): waiting for the user';
                 """)
-            if !r.1 { ui(["action": "focus", "ref": "track:" + BoardFiles.slug(name), "message": "Chapter draft to approve: \(name)", "board": board]) }
+            if !r.1 {
+                ui(["action": "focus", "ref": "track:" + BoardFiles.slug(name), "message": "Chapter draft to approve: \(name)", "board": board])
+                return (r.0 + "\n\nMockup rule: if this feature adds or changes a screen or a flow, add a realistic mockup now (add_mockup, chapter = \"\(name)\", the project kit, focus on the key part) so the user approves the look together with the chapter.", false)
+            }
             return r
         case "approve_chapter", "discard_chapter":            // app-only (buttons on a draft chapter)
             guard let chName = a["name"] as? String else { return ("name is required", true) }
@@ -713,6 +741,13 @@ enum SteerifyMCP {
                 if let r = revised, let at = entry["at"] as? String, at < r { out["answer"] = NSNull() }
             }
             out["how_to_read_the_answer"] = "pick = the chosen option id (__note = the note is the answer); mix = other option ids to blend into it; note = how (and anything else). Multi-choices: pick is a list. pinned_notes = notes the user pinned on an option's picture: open img, look at x/y (0–1 from the top-left); each one on the picked option is a required change, build it and say per note what you did."
+            // Shared for review (Review.swift, choice share-review-result "advice"): teammates' picks and notes.
+            if let rd = FileManager.default.contents(atPath: (board as NSString).appendingPathComponent("reviews.json")),
+               let ro = (try? JSONSerialization.jsonObject(with: rd)) as? [String: Any], let sh = ro[parts[1]] as? [String: Any],
+               let ans = sh["answers"] as? [[String: Any]], !ans.isEmpty {
+                out["reviewers"] = ans.map { a in ["name": a["name"] ?? "", "pick": a["pick"] ?? "", "note": a["note"] ?? "", "at": a["at"] ?? ""] }
+                out["about_reviewers"] = "Teammates who answered the shared review link (pick = option id, \"\" = only a note). Advice only: build the user's pick; take reviewers' notes into account where they fit it, and say which you used."
+            }
             let opts = d["options"] as? [[String: Any]] ?? []
             let pins = (((dec[parts[1]] as? [String: Any])?["pins"] as? [[String: Any]]) ?? []).filter { p in
                 guard let r = revised else { return true }
@@ -768,6 +803,7 @@ enum SteerifyMCP {
             guard let r = RequestLog.raw(board).first(where: { $0["id"] as? String == parts[1] }) else { return ("no request \(parts[1])", true) }
             var x = r
             x["imgs"] = (r["imgs"] as? [String] ?? []).map { (board as NSString).appendingPathComponent($0) }
+            if let f = r["files"] as? [String] { x["files"] = f.map { (board as NSString).appendingPathComponent($0) } }
             out["request"] = x
         case "task":
             let (tasks, runs) = TaskStore.raw(board)

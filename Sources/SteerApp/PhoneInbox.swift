@@ -188,13 +188,27 @@ extension AppModel {
                 if !note.isEmpty { c["note"] = note }
                 c["parked"] = nil
             }))
+        case "share":   // shared for review on the phone (Review.swift): record the link, then add the mockup pictures
+            guard let dec = b.decisions.first(where: { $0.id == ref }), let id = pick, let url = it["label"] as? String, !note.isEmpty else { return "Share without a link" }
+            let R = ChoiceReviews.shared
+            if R.share(p.boardDir, ref)?.id != id {
+                R.write(p.boardDir, ref, ChoiceShare(id: id, secret: note, url: url, at: it["at"] as? String ?? AppModel.iso.string(from: Date()),
+                                                     open: true, rev: 1, answers: [], seen: 0))
+                DispatchQueue.main.async { self.shareChoice(dec, in: p, quiet: true) }   // same link: PUT with every option's picture
+            }
         case "request":
             let kind = RequestKind(rawValue: it["requestKind"] as? String ?? "") ?? .refine
             let shots = (it["localImages"] as? [String] ?? []).map { URL(fileURLWithPath: $0) }
             defer { for u in shots { try? FileManager.default.removeItem(at: u) } }
             let chapter = (it["chapter"] as? String).flatMap { c in b.chapters.contains { $0.name == c } ? c : nil }
-            guard fileRequest(projectId: p.id, text: note, kind: kind, chapter: chapter, images: shots, context: nil,
-                              contextTitle: nil, client: "iphone", fileOnly: false) != nil else { return "Couldn't file the request" }
+            // pick: "mac" (or none, older phones) = start Claude on it now · "file" = just file it · "cloud" = a cloud
+            // run took it from the phone: file it as working so it isn't started twice.
+            let how = pick ?? "mac"
+            guard let id = fileRequest(projectId: p.id, text: note, kind: kind, chapter: chapter, images: shots, context: nil,
+                                       contextTitle: nil, client: "iphone", fileOnly: how != "mac") else { return "Couldn't file the request" }
+            if how == "cloud" {
+                RequestLog.edit(p.boardDir, id: id) { x in x["status"] = "working"; x["note"] = "Started in the cloud from the iPhone: its PR comes back there." }
+            }
         case "pin":     // a note pinned on a picture (test:<id> or choice:<id>), same shape as BoardStore.addPin
             guard let img = it["img"] as? String, let x = it["x"] as? Double, let y = it["y"] as? Double, !note.isEmpty else { return "Pin without a place or a note" }
             let key = BoardStore.key(for: ref)
@@ -333,7 +347,7 @@ extension AppModel {
 }
 
 enum BoardPublish {
-    static let files = ["board.json", "decisions.json", "requests.json", "starts.json", "delivered.json", "tasks.json", "inbox-applied.json", "steerify.json", "session-labels.json", "areas.json", "deploys.json"]
+    static let files = ["board.json", "decisions.json", "requests.json", "starts.json", "delivered.json", "tasks.json", "inbox-applied.json", "steerify.json", "session-labels.json", "areas.json", "deploys.json", "reviews.json"]
 
     /// Commit the board files that changed and push. true = something reached GitHub.
     static func run(boardDir: String) -> Bool {

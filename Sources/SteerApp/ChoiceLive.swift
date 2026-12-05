@@ -126,6 +126,7 @@ struct ChoiceLiveViewer: View {
                                 GeometryReader { g in
                                     ZStack(alignment: .topLeading) {
                                         ChoiceLiveWeb(dir: board.project.boardDir, url: u, onNote: { s in spot = s; spotText = ""; spotFocused = true })
+                                        focusFrame(d, size: g.size)
                                         notesLayer(d, size: g.size)
                                     }
                                 }
@@ -296,6 +297,28 @@ struct ChoiceLiveViewer: View {
     private func pinImg(_ d: BoardDecision) -> String? {
         guard let u = url(d, open.option) else { return nil }
         return u.replacingOccurrences(of: "&bare", with: "").replacingOccurrences(of: "?bare", with: "")
+    }
+
+    /// The part the decision is about (option `focus`): framed, the rest dimmed, like a mockup's key part.
+    /// The page is drawn at 16:10 and fitted in the middle (proto.js), so the frame follows that rectangle.
+    @ViewBuilder private func focusFrame(_ d: BoardDecision, size: CGSize) -> some View {
+        if let o = d.options.first(where: { $0.id == open.option }), let f = o.focus {
+            let ratio: CGFloat = 1200.0 / 750.0
+            let pw = min(size.width, size.height * ratio), ph = pw / ratio
+            let px = (size.width - pw) / 2, py = (size.height - ph) / 2
+            let r = CGRect(x: px + f.minX * pw, y: py + f.minY * ph, width: f.width * pw, height: f.height * ph)
+            ZStack(alignment: .topLeading) {
+                Path { p in p.addRect(CGRect(origin: .zero, size: size)); p.addRoundedRect(in: r, cornerSize: CGSize(width: 8, height: 8)) }
+                    .fill(Color.black.opacity(0.42), style: FillStyle(eoFill: true))
+                RoundedRectangle(cornerRadius: 8).stroke(Brand.amber, lineWidth: 2.5)
+                    .frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)
+                Text((o.focusLabel.isEmpty ? "The part this choice is about" : o.focusLabel).uppercased())
+                    .font(Brand.label(9)).tracking(0.8).foregroundStyle(Color(hex: 0x1a1200))
+                    .padding(.horizontal, 7).padding(.vertical, 3).background(RoundedRectangle(cornerRadius: 3).fill(Brand.amber))
+                    .fixedSize().position(x: min(max(r.minX + 90, 90), size.width - 90), y: r.minY > 24 ? r.minY - 13 : r.maxY + 13)
+            }
+            .allowsHitTesting(false)
+        }
     }
 
     /// Notes already pinned on this option's prototype (numbered), and the one being written.

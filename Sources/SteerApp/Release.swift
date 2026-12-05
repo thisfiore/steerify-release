@@ -452,9 +452,7 @@ enum Deploys {
     }
     /// ISO dates come as "…Z" (Steerify, deliveries) and "…+01:00" (git): compare them as dates, never as text.
     static func date(_ s: String?) -> Date? {
-        guard let s, !s.isEmpty else { return nil }
-        let frac = ISO8601DateFormatter(); frac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return frac.date(from: s) ?? ISO8601DateFormatter().date(from: s)
+        ISODates.parse(s)
     }
     /// Latest live moment per repo: the newer of "deployed at" and "live commit was committed at".
     static func liveSince(_ dir: String) -> [String: Date] {

@@ -11,7 +11,11 @@ extension AppModel {
     /// Filed and not started yet: you look first, then Start or Discard.
     func waitingRequests(_ p: Project) -> [BoardRequest] {
         let b = board(for: p)
-        return RequestLog.cached(p.boardDir).filter { $0.status == "filed" && b.lastLink("request:" + $0.id) == nil }
+        let done = Set(b.roadmap.filter { $0.status == "done" }.map { "road:" + $0.id })
+        // Its key result is already done (another session did it): nothing waits on you any more.
+        return RequestLog.cached(p.boardDir).filter { r in
+            r.status == "filed" && b.lastLink("request:" + r.id) == nil && !r.became.contains(where: done.contains)
+        }
     }
 
     func discardRequest(_ r: BoardRequest, in p: Project) {
@@ -31,10 +35,13 @@ struct RequestLine: View {
     var body: some View {
         HStack(spacing: 6) {
             RequestRow(project: project, r: r, onOpen: onOpen)
-            if r.status == "filed" && model.board(for: project).lastLink("request:" + r.id) == nil {
-                Button { model.discardRequest(r, in: project) } label: { Image(systemName: "xmark").font(.system(size: S(9), weight: .bold)) }
-                    .buttonStyle(SteerButton()).foregroundStyle(Brand.mute.opacity(0.8)).help("Discard: no session, it stays in All Requests")
+            Group {
+                if r.status == "filed" && model.board(for: project).lastLink("request:" + r.id) == nil {
+                    Button { model.discardRequest(r, in: project) } label: { Image(systemName: "xmark").font(.system(size: S(9), weight: .bold)) }
+                        .buttonStyle(SteerButton()).foregroundStyle(Brand.mute.opacity(0.8)).help("Discard: no session, it stays in All Requests")
+                }
             }
+            .frame(width: S(22))
         }
     }
 }
@@ -43,19 +50,27 @@ struct RequestLine: View {
 struct RequestsWaiting: View {
     @EnvironmentObject var model: AppModel
     let project: Project
+    @State private var showAll = false
+    private let cap = 5
 
     var body: some View {
         let waiting = model.waitingRequests(project)
         if !waiting.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
-                    Text("NEW REQUESTS").font(Brand.label(10)).tracking(0.9).foregroundStyle(Color(hex: 0xc4a7ff))
-                    Text("filed, no session yet · Start or discard").font(.system(size: S(11))).foregroundStyle(Brand.mute)
+                    Text("NEW REQUESTS · \(waiting.count)").font(Brand.label(10)).tracking(0.9).foregroundStyle(Color(hex: 0xc4a7ff))
+                    Text("Start or discard").font(.system(size: S(11))).foregroundStyle(Brand.mute)
                     Spacer()
                     Button("All requests ⇧⌘R") { model.requestsListOpen = true }.buttonStyle(.link).font(.system(size: S(11))).pointerStyle(.link)
                 }
-                ForEach(waiting) { RequestLine(project: project, r: $0) }
-                BugSquashButton(project: project).padding(.top, 4)
+                .padding(.bottom, 2)
+                ForEach(showAll ? waiting : Array(waiting.prefix(cap))) { RequestLine(project: project, r: $0) }
+                if waiting.count > cap {
+                    Button(showAll ? "Show fewer" : "Show \(waiting.count - cap) more") { withAnimation(.easeOut(duration: 0.15)) { showAll.toggle() } }
+                        .buttonStyle(.link).font(.system(size: S(11))).pointerStyle(.link).padding(.leading, 6)
+                }
+                Divider().overlay(Brand.line2).padding(.vertical, 4)
+                BugSquashButton(project: project)
             }
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel.opacity(0.6)))
@@ -98,6 +113,7 @@ struct RequestsListView: View {
     @State private var query = ""
     @State private var filter: RequestFilter = .all
     @FocusState private var focused: Bool
+    @ObservedObject private var inbox = InboxCheck.shared   // redraw when the check files something
 
     private func matches(_ r: BoardRequest, _ f: RequestFilter, waiting: Set<String>) -> Bool {
         switch f {
@@ -128,6 +144,7 @@ struct RequestsListView: View {
                         if !query.isEmpty {
                             Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Brand.mute) }.buttonStyle(.plain).pointerStyle(.link)
                         }
+                        InboxCheckBadge()
                         Button("ESC") { close() }.buttonStyle(.plain).font(Brand.label(8.5)).foregroundStyle(Brand.mute)
                             .padding(.horizontal, 5).padding(.vertical, 2).overlay(RoundedRectangle(cornerRadius: 4).stroke(Brand.line2))
                     }
@@ -180,6 +197,7 @@ struct RequestsListView: View {
         }
         .onAppear {
             if !model.waitingRequests(project).isEmpty { filter = .waiting }
+            model.checkInboxesNow(project)   // new bugs from GitHub / the feedback form show up while it is open
             NSApp.keyWindow?.makeFirstResponder(nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focused = true }
         }

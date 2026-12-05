@@ -104,8 +104,8 @@ extension TerminalSession {
 
 // MARK: - Layouts
 
-enum SessionLayout: String, CaseIterable { case tabs, list
-    var title: String { self == .tabs ? "Tabs on top" : "List beside" }
+enum SessionLayout: String, CaseIterable { case cards, tabs, list
+    var title: String { [.tabs: "Tabs on top", .list: "List beside", .cards: "Gallery"][self]! }
 }
 
 /// One session, curated: status dot (pulsing while rowing), short name, mood, close.
@@ -118,6 +118,8 @@ struct SessionChip2: View {
     var vertical = false
     /// The board tab this session stands on, shown as a small tag (nil: hidden).
     var stage: BoardTab? = nil
+    /// One line only (icon + name): a session inside the To ship / Done groups of the column (request r261204-180748).
+    var compact = false
     let select: () -> Void
     let close: () -> Void
     @State private var hover = false
@@ -127,23 +129,35 @@ struct SessionChip2: View {
 
     var body: some View {
         let outlook = model.outlook(session)
-        let turn = wrapped ? nil : model.yourTurn(session)
-        let tone = turn != nil ? Brand.violet : session.moodColor
+        let turn = wrapped || compact ? nil : model.yourTurn(session)
+        let tone = (turn ?? (compact && !wrapped ? model.yourTurn(session) : nil)) != nil || (compact && model.handedOff(session)) ? Brand.violet : session.moodColor
         HStack(spacing: 8) {
             ZStack(alignment: .bottomTrailing) {
-                AutoIcon(title: session.item?.title ?? session.title, size: S(18))
+                AutoIcon(title: session.item?.title ?? session.title, size: S(compact ? 13 : 18))
                 if wrapped {
-                    DoneTick().offset(x: 5, y: 5)
+                    DoneTick().scaleEffect(compact ? 0.8 : 1).offset(x: compact ? 4 : 5, y: compact ? 4 : 5)
                 } else {
-                    PulseDot(color: tone, pulsing: session.running && session.status == .working).scaleEffect(0.8).offset(x: 5, y: 5)
+                    PulseDot(color: tone, pulsing: session.running && session.status == .working).scaleEffect(compact ? 0.6 : 0.8).offset(x: compact ? 4 : 5, y: compact ? 4 : 5)
                 }
             }
             .opacity(wrapped && !selected ? 0.55 : 1)
             VStack(alignment: .leading, spacing: vertical ? 2 : 1) {
-                if vertical {
+                if vertical && compact {
+                    if renaming {
+                        SessionRenameField(session: session, editing: $renaming)
+                    } else {
+                        HStack(spacing: 4) {
+                            if session.pinned { PinMark() }
+                            Text(splitTitle.1).font(.system(size: S(11), weight: selected ? .semibold : .regular))
+                                .foregroundStyle(selected ? Color.white : Brand.ink.opacity(wrapped ? 0.45 : 0.75))
+                                .lineLimit(1).truncationMode(.tail)
+                        }
+                    }
+                } else if vertical {
                     // Column mode: verb + stage tag on their own small row, so the name keeps the full width.
                     let (verb, name) = splitTitle
-                    let tag = wrapped ? nil : stage
+                    // The verb already says the stage ("Release" + RELEASE): one label, not two.
+                    let tag = wrapped || stage.map({ $0.short == verb?.uppercased() }) == true ? nil : stage
                     if verb != nil || tag != nil || session.pinned {
                         HStack(spacing: 5) {
                             if session.pinned { PinMark() }
@@ -189,13 +203,13 @@ struct SessionChip2: View {
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         restartButton
                     }.padding(.top, 1)
-                } else if vertical || selected {
+                } else if !compact && (vertical || selected) {
                     Text(subtitle(outlook, turn) + (vertical && outlook == nil && turn == nil ? " · " + whereName : ""))
                         .font(.system(size: S(10))).foregroundStyle(subtitleColor(outlook, turn))
                         .lineLimit(vertical && outlook?.isDone == false ? 3 : 1).fixedSize(horizontal: false, vertical: true)
                 }
                 ProcessFlag(session: session)
-                PingFlag(session: session)
+                PingFlag(session: session, vertical: vertical)
             }
             if vertical { Spacer(minLength: 4) }
             if !vertical, let turn { turnButton(turn) }
@@ -203,7 +217,7 @@ struct SessionChip2: View {
             // Hover controls keep their space when hidden (opacity, not if): showing them must never
             // narrow the chip, rewrap the name or push the neighbours.
             let showControls = hover || selected
-            if case .next? = outlook {
+            if case .next? = outlook, !compact {
                 Button { model.goOn(session) } label: {
                     Image(systemName: "arrow.right.circle.fill").font(.system(size: S(15))).foregroundStyle(Brand.amber)
                 }
@@ -214,7 +228,7 @@ struct SessionChip2: View {
                 .buttonStyle(SteerButton()).foregroundStyle(Brand.mute).help("Close session (⌘W)")
                 .opacity(showControls ? 1 : 0).allowsHitTesting(showControls)
         }
-        .padding(.horizontal, 10).padding(.vertical, vertical ? 8 : 5)
+        .padding(.horizontal, compact ? 8 : 10).padding(.vertical, compact ? 3 : vertical ? 8 : 5)
         .frame(maxWidth: vertical ? .infinity : nil, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Brand.panel2 : hover ? Color.white.opacity(0.04) : .clear))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? (wrapped ? Brand.mute : tone).opacity(0.5) : .clear))

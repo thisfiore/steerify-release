@@ -221,6 +221,8 @@ struct SmartTestButton: View {
     let raw: String?
     let place: TestWhere
     let openPicture: (() -> Void)?
+    /// Called before a steerify:// link opens in the app (the full-screen review closes so the item shows).
+    var beforeInApp: (() -> Void)? = nil
 
     var body: some View {
         let detail = TestWhere.detail(raw)
@@ -238,7 +240,7 @@ struct SmartTestButton: View {
     private func open() {
         if place == .picture { openPicture?(); return }
         guard let url else { return }
-        if url.scheme == "steerify" { model.handle(url) } else { openTestLink(url) }
+        if url.scheme == "steerify" { beforeInApp?(); model.handle(url) } else { openTestLink(url) }
     }
 
     private func plain(_ detail: String) -> some View {

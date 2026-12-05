@@ -114,7 +114,10 @@ struct DecisionCard: View {
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 6) {
-                SessionChip(projectId: board.project.id, ref: "choice:" + d.id)
+                HStack(spacing: 6) {
+                    if ChoiceReviews.shared.share(board.project.boardDir, d.id) != nil { ShareReviewButton(d: d, project: board.project) }
+                    SessionChip(projectId: board.project.id, ref: "choice:" + d.id)
+                }
                 if board.isBuilt(d) {
                     HStack(spacing: 6) {
                         Label("Built", systemImage: "checkmark").font(.system(size: S(11.5), weight: .medium)).foregroundStyle(Brand.green)
@@ -150,6 +153,7 @@ struct DecisionCard: View {
                 ForEach(d.areas, id: \.self) { Text(board.areaName($0)).font(.system(size: S(11))).foregroundStyle(Brand.mute) }
                 if let a = d.added { Text("· asked \(a.prefix(10))").font(.system(size: S(11))).foregroundStyle(Brand.mute) }
                 Spacer()
+                ShareReviewButton(d: d, project: board.project)
                 SessionChip(projectId: board.project.id, ref: "choice:" + d.id)
                 if reopened { Button("Close") { withAnimation { reopened = false } }.buttonStyle(SteerButton()).font(.system(size: S(11))).foregroundStyle(Brand.mute) }
             }
@@ -171,6 +175,7 @@ struct DecisionCard: View {
                         heroHeight: 220, open: { openPreview(d.gallery[$0].img) })
             }
 
+            ReviewAnswersStrip(d: d, project: board.project)
             steps
             if listed {
                 optionList
@@ -248,7 +253,7 @@ struct DecisionCard: View {
         return VStack(alignment: .leading, spacing: 0) {
             Group {
                 if let v = pic {
-                    BoardImage(dir: board.project.boardDir, path: v, height: S(380), fit: true,
+                    BoardImage(dir: board.project.boardDir, path: v, height: S(380), fit: true, focus: o.focus,
                                onOpen: {
                                    // A prototype opens live (a picture zoom adds nothing); ⌘-click still opens the picture to pin a note.
                                    if o.proto != nil && !NSEvent.modifierFlags.contains(.command) { model.choiceLive = ChoiceLiveOpen(projectId: board.project.id, decision: d.id, option: o.id) } else { openPreview(v) }
@@ -270,8 +275,8 @@ struct DecisionCard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(Self.name(o)).font(.system(size: S(15.5), weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 16) { ForEach(o.points, id: \.self) { p in Text(p).lineLimit(1).fixedSize() } }
-                        VStack(alignment: .leading, spacing: 4) { ForEach(o.points, id: \.self) { p in Text(p).fixedSize(horizontal: false, vertical: true) } }
+                        HStack(spacing: 16) { ForEach(o.points, id: \.self) { p in PointLine(text: p).lineLimit(1).fixedSize() } }
+                        VStack(alignment: .leading, spacing: 4) { ForEach(o.points, id: \.self) { p in PointLine(text: p) } }
                     }
                     .font(.system(size: S(12.5))).foregroundStyle(Brand.ink.opacity(0.88)).textSelection(.enabled)
                 }
@@ -351,9 +356,7 @@ struct DecisionCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 if !o.points.isEmpty {
                     VStack(alignment: .leading, spacing: 5) {
-                        ForEach(o.points, id: \.self) { p in
-                            Text(p).font(.system(size: S(12.5))).foregroundStyle(Brand.ink.opacity(0.88)).fixedSize(horizontal: false, vertical: true)
-                        }
+                        ForEach(o.points, id: \.self) { p in PointLine(text: p) }
                     }
                 }
                 if !steps.isEmpty {
@@ -441,7 +444,8 @@ struct DecisionCard: View {
                     .padding(.horizontal, 5).padding(.vertical, 4)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.35)))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(noteFocused ? Brand.amber.opacity(0.7) : Brand.line2))
-                    .frame(maxWidth: S(620))
+                    .frame(minWidth: S(160), maxWidth: S(620))
+                Group {
                 if buildNext {
                     PixelCTA(title: Self.buildTitle(d, board: board), color: Brand.claude, icon: "claude") { model.start(projectId: board.project.id, item: ref, intent: .build) }
                         .help("Start Claude on your answer")
@@ -452,13 +456,17 @@ struct DecisionCard: View {
                         .keyboardShortcut(.return, modifiers: noteFocused ? .command : [.command, .shift])
                         .help("Save your answer (⌘↩ while typing)")
                 }
+                }
+                // ① The main CTA is never cut: it keeps its full title; the note shrinks first (request r261204-180705).
+                .fixedSize().layoutPriority(2)
                 Spacer(minLength: 0)
-                moreMenu
-                ClaudeButton(title: "Discuss") { model.start(projectId: board.project.id, item: ref, intent: .look) }
-                    .help("Talk this choice through with Claude")
-                Button { board.setParked(d, !board.isParked(d)) } label: { PixelGhost(title: board.isParked(d) ? "Recover" : "Park", color: Brand.mute) }
-                    .buttonStyle(SteerButton())
-                    .help(board.isParked(d) ? "Back to the open choices" : "Park for later")
+                // ② The secondary actions give way instead: "More options ▾" → "More ▾" → "⋯".
+                ViewThatFits(in: .horizontal) {
+                    secondaryActions(more: "More options ▾")
+                    secondaryActions(more: "More ▾")
+                    secondaryActions(more: "⋯")
+                }
+                .layoutPriority(1)
             }
         }
         .padding(14)
@@ -475,8 +483,20 @@ struct DecisionCard: View {
 
     /// "Keep A, give me other options": the answer asks for a new round of options instead of a build (pick `__more`);
     /// the asking session revises the choice and it comes back open (request 29 Nov: design choices often need a round).
-    private var moreMenu: some View {
-        Button { showMore.toggle() } label: { PixelGhost(title: "More options ▾", color: Brand.violet) }
+    private func secondaryActions(more: String) -> some View {
+        HStack(spacing: 12) {
+            moreMenu(more)
+            ClaudeButton(title: "Discuss") { model.start(projectId: board.project.id, item: ref, intent: .look) }
+                .help("Talk this choice through with Claude")
+            Button { board.setParked(d, !board.isParked(d)) } label: { PixelGhost(title: board.isParked(d) ? "Recover" : "Park", color: Brand.mute) }
+                .buttonStyle(SteerButton())
+                .help(board.isParked(d) ? "Back to the open choices" : "Park for later")
+        }
+        .fixedSize()
+    }
+
+    private func moreMenu(_ title: String) -> some View {
+        Button { showMore.toggle() } label: { title == "⋯" ? PixelGhost(title: "", symbol: "ellipsis", color: Brand.violet) : PixelGhost(title: title, color: Brand.violet) }
             .buttonStyle(SteerButton())
             .help("Not ready to pick: Claude brings a new round of options (your note goes with it)")
             .popover(isPresented: $showMore, arrowEdge: .top) { morePanel.padding(10) }

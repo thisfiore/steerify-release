@@ -2,6 +2,36 @@
 
 Every Steerify release, newest first. Downloads: https://github.com/thisfiore/steerify-release/releases · with pictures: https://steerify.dev/releases.html
 
+## 0.5.30 · 2026-12-05
+
+### In the app
+
+- **More options ▾ on a choice: a new round, not a build** — More options next to Discuss · Keep A, more like it · Or new directions, or a mix · Claude revises, builds nothing
+- **Test results drawn by Steerify** — Test runs fill the picture box · Score ring, before, every suite · Failed suites first, in red · No more terminal screenshots
+- **New bugs checked when the bug modals open** — Bug squash checks for new bugs · All requests checks too · New bugs join the open list
+- **Scheme standard: every flow drawn the same way** — Flows drawn from a spec · Colour = who acts, key step ringed · Tap a box to leave a note · Bad specs refused with reasons
+- **New requests: cleaner, aligned list** — Kind as a small pill · Right side lines up · First 5, then Show more · Done requests leave the list
+- **Choices: Decided / All by last update** — Decided: last updated first · All: last updated first · Open, Parked unchanged
+- **Notifications: coloured by kind, more text** — Card tinted by notification kind · Up to two lines of text · Coloured border, stronger on hover
+- **Full screen: the Test button is back** — Test button in full screen · Same as on the card · Closes full screen, opens test
+- **Share a choice for review: a link anyone can answer** — Share for review, Mac and iPhone · Link: name, pick, note · Answers above the options · You still decide
+- **Session column: one stage label, pick line whole** — One RELEASE label, not two · “Got your pick” never cut · The pick wraps on its own line
+- **Mockup rule: features are built to an approved mockup** — Chapter drafts come with a mockup · No mockup: Claude makes one first · Builds to the approved mockup
+- **Two tests per feature: local now, prod once live** — Local test now, prod test later · Prod row locked until live · Missing prod test: Claude reminded
+- **Sessions mode: cards by state, terminal on demand** — Sessions as cards, no terminal · Big when active, compact when idle · Terminal slides up on any card · Claude's questions go to Choices
+- **Pros and cons on every option, Mac and iPhone** — Every option: pros and cons · ✓ green, ✕ red · Same on Mac and iPhone · Claude can't skip them
+- **Choices name the part that decides** — Option focus zooms the card · Label says what to check
+- **Session column: To ship and Done grouped** — To ship: one group, one Ship pill · Done: folded group, Close all · One line per session there
+- **Effort picked in the request sheet** — Effort row in the request sheet · First message runs at it · Request keeps it on resume · Behaviour: suggested or last used
+- **Processes: compact with the terminal open** — One line while terminal is open · Fold Processes to its title · Fold is remembered
+- **Choice answer bar: main CTA never cut** — Save / Build keeps its full label · Note box shrinks first · More options → More ▾ → ⋯
+- **Gallery ⇄ Terminal: one switch, Gallery default, bigger terminal** — Same ▦ ▭ switch, both headers · Gallery is the default · Taller terminal, compact overlay · Click outside closes it
+- **Startup: checklist card, Back to it only when ready** — Getting ready card at launch · 4 phases with live counts · Since you left opens complete · Restart sheet waits too
+
+### On the iPhone
+
+- **iPhone roadmap: Now / Next / Saved / Shipped** — Same four parts as Mac · ★ on focus chapters · Saved ideas with Start · Shipped folded, by week
+
 ## 0.5.29 · 2026-12-02
 
 ### In the app

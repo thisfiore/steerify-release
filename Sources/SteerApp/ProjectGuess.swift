@@ -66,7 +66,8 @@ enum ProjectGuesser {
     }
 
     /// Free and instant.
-    static func words(_ text: String, _ ps: [Profile]) -> Words {
+    static func words(_ whole: String, _ ps: [Profile]) -> Words {
+        let text = LongText.start(whole)
         guard ps.count > 1 else { return Words() }
         let mine = Set(RequestTriage.words(text).map(RequestTriage.stem))
         let low = " " + text.lowercased() + " "

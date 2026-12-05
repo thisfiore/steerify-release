@@ -13,6 +13,9 @@ struct BoardOption: Identifiable, Hashable {
     let shot: String?          // image path relative to the board folder
     let proto: String?         // HTML prototype path relative to the board folder
     var simple = false         // small diagram (board class "mock simple")
+    /// The part of the option's picture the decision is about (0–1, from the top-left): zoomed on the card, framed live.
+    var focus: CGRect? = nil
+    var focusLabel = ""
 }
 
 struct BoardDecision: Identifiable, Hashable {
@@ -59,7 +62,9 @@ extension BoardStore {
     }
 }
 
-struct ShipTest: Hashable { let label: String; let url: String?; let check: String?; let img: String? }
+struct ShipTest: Hashable { let label: String; let url: String?; let check: String?; let img: String?; var run: TestRun? = nil
+    /// A prod test (`when: "prod"`): only testable once the feature is live (chapter The core loop: two tests per feature).
+    var prod = false }   // run: an automated test run (`result`), drawn instead of a picture
 
 struct ShipItem: Identifiable, Hashable {
     let id: String
@@ -216,7 +221,7 @@ final class BoardStore: ObservableObject {
     let project: Project
     @Published private(set) var decisions: [BoardDecision] = [] { didSet { memo = [:] } }
     @Published private(set) var ships: [ShipItem] = [] { didSet { memo = [:] } }
-    @Published private(set) var requirements: [Requirement] = []
+    @Published private(set) var requirements: [Requirement] = [] { didSet { memo = [:] } }
     @Published private(set) var roadmap: [RoadItem] = [] { didSet { memo = [:] } }
     @Published private(set) var chapters: [Chapter] = []
     /// Chapters in focus (board.json `focus`, up to 3, in order; request r261123-095911): first on the Roadmap,
@@ -375,7 +380,11 @@ final class BoardStore: ObservableObject {
                 BoardOption(id: str(o["id"]), label: str(o["label"]), rec: o["rec"] as? Bool ?? false,
                             points: o["points"] as? [String] ?? [], mockHTML: o["mock"] as? String,
                             shot: o["shot"] as? String, proto: o["proto"] as? String,
-                            simple: (o["simple"] as? Bool ?? false) || (d["simple"] as? Bool ?? false))
+                            simple: (o["simple"] as? Bool ?? false) || (d["simple"] as? Bool ?? false),
+                            focus: (o["focus"] as? [Any]).flatMap { a -> CGRect? in
+                                let r = a.compactMap { ($0 as? NSNumber)?.doubleValue }
+                                return r.count == 4 && r[2] > 0 && r[3] > 0 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) : nil },
+                            focusLabel: o["focusLabel"] as? String ?? "")
             }
             let gal = (d["gallery"] as? [[String: Any]] ?? []).compactMap { g -> (String, String, String?)? in
                 guard let img = g["img"] as? String else { return nil }
@@ -429,7 +438,8 @@ final class BoardStore: ObservableObject {
             var si = ShipItem(id: str(it["id"]), title: str(it["title"]), area: str(it["area"]), status: str(it["status"]),
                      what: (it["what"] as? [String])?.map { "- " + $0 }.joined(separator: "\n") ?? str(it["what"]), tested: it["tested"] as? [String] ?? [], howTo: it["howTo"] as? [String] ?? [],
                      tests: (it["tests"] as? [[String: Any]] ?? []).map {
-                         ShipTest(label: str($0["label"]), url: $0["url"] as? String, check: $0["check"] as? String, img: $0["img"] as? String) },
+                         ShipTest(label: str($0["label"]), url: $0["url"] as? String, check: $0["check"] as? String, img: $0["img"] as? String, run: TestRun($0["result"]),
+                                  prod: ["prod", "production", "live"].contains(($0["when"] as? String ?? $0["stage"] as? String ?? "").lowercased())) },
                      issues: it["issues"] as? [String] ?? [],
                      shots: (it["shots"] as? [[String: Any]] ?? []).compactMap { s in (s["img"] as? String).map { (img: $0, caption: str(s["caption"])) } },
                      version: it["version"] as? Int ?? 1, updated: (it["updated"] ?? it["added"]) as? String)
@@ -489,6 +499,12 @@ final class BoardStore: ObservableObject {
         return links.contains { $0.item == "choice:" + d.id && $0.intent == "build" && $0.started >= at }
     }
 
+    /// When the choice last changed: added, revised, answered or built (the latest of them; dates and ISO times
+    /// compare as text). Decided / All are ordered by it (request r261203-191528).
+    func choiceUpdated(_ d: BoardDecision) -> String {
+        [d.added, d.revisedAt, verdict(d.id).at, d.built].compactMap { $0 }.max() ?? ""
+    }
+
     func isDecided(_ d: BoardDecision) -> Bool {
         let v = verdict(d.id)
         if v.parked { return false }
@@ -528,8 +544,22 @@ final class BoardStore: ObservableObject {
         return (old, pick, v.note)
     }
 
+    /// Prod tests of a live item you have not marked yet / sent back (two tests per feature).
+    func prodPending(_ s: ShipItem) -> Bool {
+        guard s.status == "live" else { return false }
+        let fb = testFeedback(s), refined = testRefines(s)
+        return s.tests.indices.contains { s.tests[$0].prod && fb[$0]?.ok != true && !refined.contains($0) }
+    }
+    func prodRefined(_ s: ShipItem) -> Bool {
+        guard s.status == "live" else { return false }
+        return testRefines(s).contains { s.tests.indices.contains($0) && s.tests[$0].prod }
+    }
+
     func shipState(_ s: ShipItem) -> ShipState {
         switch effectivePick(s) {
+        // OK'd and live, with prod tests still to check: back in To test for them; one sent back: a fix to do.
+        case "ok" where prodRefined(s): return .waiting
+        case "ok" where prodPending(s): return .toTest
         case "ok": return .ok
         case "refine", "broken": return .waiting
         default:
@@ -1005,9 +1035,16 @@ extension BoardStore {
     private func computeConsolidation(track: String) -> [RoadProposal] {
         let order = ["todo": 0, "you": 1, "wip": 2, "review": 3, "done": 4]
         var out: [RoadProposal] = []
+        // Indexes over the deliveries, built once per board change for every chapter (they were rebuilt per key
+        // result: hundreds of key results × hundreds of deliveries, each slugged on every comparison).
+        let byRoad = memoized("cons:byRoad", durable: true) { () -> [String: [ShipItem]] in
+            var m: [String: [ShipItem]] = [:]
+            for s in ships { for slug in Set(s.roads.map(BoardFiles.slug)) { m[slug, default: []].append(s) } }
+            return m
+        }
+        let okWords = memoized("cons:okWords", durable: true) { ships.filter { effectivePick($0) == "ok" }.map { ($0, Self.words($0.title)) } }
         for r in roadmap where r.track == track && r.status != "done" {
-            let slug = BoardFiles.slug(r.text)
-            let linked = ships.filter { $0.roads.contains { $0 == r.text || BoardFiles.slug($0) == slug } }
+            let linked = byRoad[BoardFiles.slug(r.text)] ?? []
             var best: (String, String, Bool)? = nil            // (to, evidence, sure)
             func consider(_ s: ShipItem, sure: Bool) {
                 let pick = effectivePick(s)
@@ -1022,8 +1059,7 @@ extension BoardStore {
                 // Strong text match only (most of the words of the roadmap item in the delivery's title).
                 let w = Self.words(r.text)
                 if w.count >= 3 {
-                    for s in ships where effectivePick(s) == "ok" {
-                        let tw = Self.words(s.title)
+                    for (s, tw) in okWords {
                         let hit = Double(w.intersection(tw).count) / Double(w.count)
                         if hit >= 0.6 { consider(s, sure: false) }
                     }

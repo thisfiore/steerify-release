@@ -71,13 +71,15 @@
   .kit-stage{position:absolute;left:0;right:0;bottom:0;top:0;overflow:hidden}
   .kit-frame{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden}
   .kit-bar{position:absolute;left:0;right:0;top:0;height:34px;display:flex;align-items:center;gap:6px;padding:0 10px;
-    background:#0d0e11;border-bottom:1px solid #2a2d35;font:600 11.5px -apple-system,system-ui;color:#bdb8aa;z-index:9;box-sizing:border-box}
+    background:#0d0e11;border-bottom:1px solid #2a2d35;font:600 11.5px -apple-system,system-ui;color:#bdb8aa;z-index:9;box-sizing:border-box;overflow-x:auto;scrollbar-width:none}
+  .kit-bar::-webkit-scrollbar{display:none}
+  .kit-bar>*{flex:none;white-space:nowrap}
   .kit-bar b{font:700 9px ui-monospace,Menlo,monospace;letter-spacing:.8px;color:#8f8a7d;margin-right:4px}
-  .kit-bar button{all:unset;cursor:pointer;padding:3px 9px;border-radius:6px;border:1px solid #343944;color:#e6e1d4}
+  .kit-bar button{all:unset;flex:none;white-space:nowrap;cursor:pointer;padding:3px 9px;border-radius:6px;border:1px solid #343944;color:#e6e1d4}
   .kit-bar button.on{background:#ffb020;border-color:#ffb020;color:#1a1200}
   .kit-bar button.today.on{background:#8fb0ff;border-color:#8fb0ff;color:#0a1020}
   .kit-bar .sep{width:1px;height:16px;background:#343944;margin:0 4px}
-  .kit-bar .lbl{margin-left:6px;color:#8f8a7d;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`;
+  .kit-bar .lbl{margin-left:6px;color:#8f8a7d;font-weight:500;white-space:nowrap}`;
   document.head.appendChild(css);
 
   const stage = document.createElement('div'); stage.className = 'kit-stage';
@@ -113,6 +115,7 @@
     secs.forEach(s => { s.style.display = s.dataset.v === v ? 'block' : 'none'; });
     if (bar) {
       bar.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === v));
+      const on = bar.querySelector('button.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       const s = secs[ids.indexOf(v)];
       bar.querySelector('.lbl').textContent = s.dataset.label ? (v === 'today' ? '' : v + ' · ') + s.dataset.label : '';
     }

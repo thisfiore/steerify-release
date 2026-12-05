@@ -24,6 +24,13 @@ enum SessionHooks {
         return ProjectStore.dir.appendingPathComponent("claude-mcp.\(Bundle.main.bundleIdentifier ?? "app").\(tag).json")
     }
 
+    /// What Claude reads when it tries AskUserQuestion in a Steerify session (no quotes, no backslashes: it sits in a
+    /// single-quoted shell string inside JSON).
+    static let askRedirect = "In Steerify, questions for the user go on the board, never in the terminal. "
+        + "Call the steerify MCP tool ask_choice instead (2-4 options, exactly one rec, a proto or mock per option; simple: true for a plain yes/no or naming question), "
+        + "keep building what does not depend on the answer, then end your turn saying the choice waits on the Choices tab. "
+        + "The user answers there and you read it with get_item choice:<id>."
+
     /// Writes the script + settings file (idempotent). Returns the settings path for `--settings`.
     @discardableResult
     static func install() -> String {
@@ -38,12 +45,22 @@ enum SessionHooks {
         d="$HOME/Library/Application Support/Steerify/status"
         mkdir -p "$d"
         # The tool call a permission prompt asks about, whole (the terminal shows only its last lines): PermissionPeek.swift.
+        tool=$(printf '%s' "$in" | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\\([A-Za-z_]*\\)".*/\\1/p' | head -1)
+        # The last thing the session did, for its card in the Sessions mode (SessionCards.swift): tool + a short detail.
+        if [ "$ev" = "PreToolUse" ]; then
+          det=$(printf '%s' "$in" | tr '\\n' ' ' | sed -nE 's/.*"(file_path|description|command|pattern|url|query|prompt)"[[:space:]]*:[[:space:]]*"([^"]{0,140}).*/\\2/p' | head -1)
+          printf '%s\\t%s\\t%s\\n' "$tool" "$(date +%s)" "$det" > "$d/$STEERIFY_SESSION.act.tmp" && mv "$d/$STEERIFY_SESSION.act.tmp" "$d/$STEERIFY_SESSION.act"
+        fi
         case "$ev" in
           PermissionRequest) printf '%s' "$in" > "$d/$STEERIFY_SESSION.perm.tmp" && mv "$d/$STEERIFY_SESSION.perm.tmp" "$d/$STEERIFY_SESSION.perm" ;;
           Notification) ;;
           *) rm -f "$d/$STEERIFY_SESSION.perm" ;;
         esac
         printf '%s\\t%s\\t%s\\n' "$ev" "$(date +%s)" "$msg" > "$d/$STEERIFY_SESSION.tmp" && mv "$d/$STEERIFY_SESSION.tmp" "$d/$STEERIFY_SESSION"
+        # Questions belong on the board, never only in the terminal (choice session-questions-in-steerify, B).
+        if [ "$ev" = "PreToolUse" ] && [ "$tool" = "AskUserQuestion" ]; then
+          printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"\(askRedirect)"}}'
+        fi
         exit 0
         """
         if (try? String(contentsOf: script, encoding: .utf8)) != sh {

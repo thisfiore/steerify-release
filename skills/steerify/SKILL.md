@@ -196,6 +196,10 @@ come with the recipes; when a decision is in one of them, follow it instead of a
 
 ## Mockups (a feature's screens, hosted in Steerify)
 
+**Mockup rule:** a feature with some complexity (a new screen, a new flow, more than one view changed) never starts
+building without a realistic mockup in the project kit: add it with the chapter draft, deliver it as kind `design`,
+build after Looks right. Steerify's brief says when a chapter has none.
+
 A feature's screens before it is built, shown on its chapter and opened full size in Steerify (like an artifact, no
 browser): the user flips screens, devices, dark/light and versions, pins notes on a screen and says **Looks right**.
 - Write each screen in `mockups/<id>/v<N>/<n>-<name>.html` with the project kit (`../../../kit/…`, one `<section>`,
@@ -215,7 +219,8 @@ browser): the user flips screens, devices, dark/light and versions, pins notes o
 
 1. **Read** the item, its notes, its pinned picture notes and linked requirements before touching code.
 2. **Need a decision?** Add a choice to `board.json → decisions` (2–4 options, exactly one `rec: true`, a visual
-   mockup per option, short labels) and keep building what does not depend on it.
+   mockup per option, short labels, and on every option `pros` + `cons`: 1–3 each, ≤ 6 words; `focus` + `focusLabel` on
+   an option when one part of its picture is what decides) and keep building what does not depend on it.
    **Show the result, never a diagram.** Each option shows what the user would *see* after picking it, so they can
    compare by looking, not by reading. A box with words in it (`<div class="dia"><div class="box">…`) is not a mockup.
    - **Screens, panels, flows** → a live prototype in the project's design system: `protos/<choice id>.html` with a
@@ -239,9 +244,14 @@ browser): the user flips screens, devices, dark/light and versions, pins notes o
      the same input (`today`) and what each option makes of it, as pictures (`"shot": "img/choices/<id>-A.png"`, or a
      `proto` section with the images in the tool's real screen). Use the project's test data; produce the result for
      real when it is cheap, otherwise composite it faithfully (PIL / canvas) and say so in the caption.
-   - **How something works** (a flow, a pipeline, who does what, where data goes) → a logical scheme: the parts as
-     boxes joined by arrows, short labels. For a screen when a full prototype is too much, a high-level mockup (a
-     laid-out wireframe in `mock`: the regions, the controls, short labels) is fine.
+   - **How something works** (a flow, a pipeline, who does what, where data goes) → the **scheme standard**: give each
+     option a `scheme` spec in `ask_choice` (no hand-drawn boxes): `{nodes: [{id, label, sub?, who}], edges: [[from, to,
+     label?]], key?, note?}` with `who` = you · mac · claude · board · user · phone · server · other (colour = who acts),
+     `key` = the step the decision is about, `note` = one line on what it means; add the decision's `schemeToday` for how
+     it works now. Steerify draws every scheme the same way (live, boxes the user can tap to leave a note) and refuses a
+     spec that breaks the standard (2–10 boxes, short labels, arrows that name real boxes).
+     For a screen when a full prototype is too much, a high-level mockup (a laid-out wireframe in `mock`: the regions,
+     the controls, short labels) is fine.
    - **Only scope, naming, order or yes/no** has nothing to look at: then `simple: true` on the choice and a small
      `mock` (rows, a ✓). If you hesitate, it is visual.
    `ask_choice` refuses a mock that is only words in a box on a choice that is not `simple`.
@@ -250,7 +260,9 @@ browser): the user flips screens, devices, dark/light and versions, pins notes o
    its tokens and components; a missing one goes into `design/` first (as above), then the code. Say in `tested[]`
    which components you used and which are new.
 4. **Deliver** with `deliver.mjs`: honest `tested[]`, one direct link per test (the exact page / record / item under test, opened on the state to check: never a home page, a bare `steerify://` or a repo front page; `deliver` refuses those and 404s), screenshots taken after testing,
-   known `issues[]`. **Say what kind of test it is** with `kind` (Steerify shows it on the card, with what the OK does): `design` (a
+   known `issues[]`. **Two tests per feature:** a local test the user tries now, and a prod test (`"when": "prod"`,
+   the live address, what to check) that stays locked until the item is live and then comes back to To test; when there
+   can be none, say why in `noProd`. **Say what kind of test it is** with `kind` (Steerify shows it on the card, with what the OK does): `design` (a
    mockup / prototype to approve: OK = build it, nothing to release), `local` (on the user's Mac or a local server: OK =
    it goes in the release), `stage` / `prod` (only testable once released: the card waits in "After release", rides the
    next release untested, and comes back to To test when live). Not set → guessed from the links (protos/ → design, a
@@ -272,12 +284,18 @@ browser): the user flips screens, devices, dark/light and versions, pins notes o
    environments yet → find them in the deploy config, or ask the user (`ask_choice`), then `set_environments`.
    **Tests are visual and schematic:** every test has a picture of exactly what to look at; `label` ≤ 6 words
    (what to do), `check` ≤ 12 words (what you should see), no explanations; details go in `tested[]`.
+   **An automated test run (jest, pytest, swift test…) is never a screenshot of a terminal**: give that test a `result`
+   with the run's real numbers and no `img`; Steerify draws it (score, before → after, every suite):
+   `"result": {"cmd": "npx jest tests/formats", "passed": 370, "failed": 0, "skipped": 0, "seconds": 4.2,
+   "before": {"passed": 80, "failed": 25, "error": "Identifier 'capitalize' has already been declared"},
+   "suites": [{"name": "tests/formats/format-ai.test.js", "passed": 12, "failed": 0}]}` (`before`, `seconds`, `skipped` optional).
 5. **Mark** the roadmap item (`wip` → `review` → `done` after the user's ok).
 6. **Tell** the chat in 2–4 lines: delivered card, what is now `wip`, which choices were added.
 
 ## Rules
 
 - Never claim something works without having run it.
+- **Never ask the user in the terminal** (AskUserQuestion): every question goes on the board with `ask_choice`; in a Steerify session a hook refuses AskUserQuestion and says so.
 - Never edit `decisions.json` except to record a pick the user gave in the chat.
 - A choice is built only when a delivery names it (`choices: [id]`). Never set `built` on a choice by hand: it hides
   the user's pick from Ready to build. A picked choice that is not built yet gets a roadmap key result.

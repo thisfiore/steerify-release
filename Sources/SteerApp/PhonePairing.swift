@@ -13,6 +13,7 @@ import CoreImage.CIFilterBuiltins
 enum PhonePairing {
     struct Info {
         let url: URL; let repo: String; let hasToken: Bool; let relay: Bool
+        var cloud = false   // the project's cloud start is set up (steerify.json → cloud, CloudRoutine.swift)
         let branch: String
         /// Why the phone would not find the board on GitHub yet (nil = pushed), and the command that fixes it.
         var unpushed: String? = nil
@@ -34,10 +35,11 @@ enum PhonePairing {
                  URLQueryItem(name: "branch", value: branch), URLQueryItem(name: "dir", value: dir.isEmpty ? "." : dir)]
         if let relay { q += [URLQueryItem(name: "relay", value: relay.url.absoluteString), URLQueryItem(name: "channel", value: relay.channel)] }
         if let token { q.append(URLQueryItem(name: "token", value: token)) }
+        let cloud = CloudRoutine.of(p)
         c.queryItems = q
         guard let url = c.url else { return nil }
         let boardDir = dir.isEmpty ? "." : dir
-        return Info(url: url, repo: repo, hasToken: token != nil, relay: relay != nil, branch: branch,
+        return Info(url: url, repo: repo, hasToken: token != nil, relay: relay != nil, cloud: cloud != nil, branch: branch,
                     unpushed: pushProblem(root: root, branch: branch, dir: dir),
                     pushCommand: "git add \(boardDir) && git commit -m \"Steerify board\" && git push -u origin \(branch)")
     }
@@ -215,11 +217,19 @@ struct PairingModal: View {
                         row("BOARD", i.repo)
                         row("REALTIME", i.relay ? "relay.steerify.dev" : "off")
                         row("GITHUB", i.hasToken ? "your GitHub CLI login on this Mac" : "the phone asks for a token")
+                        row("CLOUD", i.cloud ? "ready: ▶ works with the Mac off" : "not set up (below)")
                     }
                 }
             }
             if let i = info, let why = i.unpushed {
                 PushFirstNote(why: why, command: i.pushCommand)
+            }
+            if info != nil || !loading {
+                CloudRoutineRow(project: project, repo: info?.repo) {
+                    // The phone reads steerify.json → cloud from GitHub: no new code to scan, just the CLOUD row here.
+                    let p = project
+                    Task { info = await Task.detached { PhonePairing.info(for: p) }.value }
+                }
             }
             Toggle(isOn: $remoteControl) {
                 VStack(alignment: .leading, spacing: 2) {

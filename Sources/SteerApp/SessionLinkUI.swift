@@ -80,12 +80,24 @@ struct PingNote: Equatable { let text: String; let at: Date }
 /// On the session row: "Got your pick" for 15 minutes after Steerify sent it, "building it" while it works.
 struct PingFlag: View {
     @ObservedObject var session: TerminalSession
+    /// Narrow session column: the label never truncates mid-word ("Got your pi…"); the pick wraps below it.
+    var vertical = false
     var body: some View {
         if let p = session.pinged, Date().timeIntervalSince(p.at) < 15 * 60 {
             let working = session.status == .working
-            HStack(spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Image(systemName: working ? "hammer.fill" : "arrow.down.left.circle.fill").font(.system(size: S(9), weight: .bold))
-                Text((working ? "Building your pick · " : "Got your pick · ") + p.text).font(.system(size: S(10), weight: .semibold)).lineLimit(1)
+                if vertical {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(working ? "Building your pick" : "Got your pick").font(.system(size: S(10), weight: .semibold)).lineLimit(1).fixedSize()
+                        if !p.text.isEmpty {
+                            Text(p.text).font(.system(size: S(10))).foregroundStyle(Brand.green.opacity(0.8))
+                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                } else {
+                    Text((working ? "Building your pick · " : "Got your pick · ") + p.text).font(.system(size: S(10), weight: .semibold)).lineLimit(1)
+                }
             }
             .foregroundStyle(Brand.green)
             .help("Steerify sent your answer to this session \(Self.ago(p.at)): \(p.text)")

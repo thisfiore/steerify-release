@@ -91,7 +91,7 @@ extension AppModel {
                     else if line.hasPrefix("data: ") {
                         let o = (try? JSONSerialization.jsonObject(with: Data(line.dropFirst(6).utf8))) as? [String: Any] ?? [:]
                         switch name {
-                        case "pull": syncPhoneInbox()
+                        case "pull": if o["why"] as? String == "review" { syncReviews(force: true) } else { syncPhoneInbox() }
                         case "hello": phones[projectId] = o["phones"] as? Int ?? 0
                         case "phones": phones[projectId] = o["count"] as? Int ?? 0
                         default: break

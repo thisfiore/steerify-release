@@ -44,7 +44,7 @@ struct ContentView: View {
                     }
                     .animation(.easeOut(duration: 0.25), value: model.toast)
                     // After setup: the pixel mate points at the real Resume / + Request (Onboarding.swift).
-                    .overlayPreferenceValue(OnbAnchorKey.self) { OnboardingHost(board: b, anchors: $0).id(p.id) }
+                    .modifier(OnbOverlay(board: b, projectId: p.id))
                 } live: {
                     BoardTerminalSplit { SetupLive(board: b).id(p.id) } right: { TerminalPane(project: p) }.padding(.top, Brand.canvasGap).background(Brand.canvas)
                 } welcome: {
@@ -101,18 +101,19 @@ struct ContentView: View {
         .onAppear {
             let a = CommandLine.arguments
             let forced = a.firstIndex(of: "--since-hours").flatMap { $0 + 1 < a.count ? Double(a[$0 + 1]) : nil }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            // Once the startup card says ready (Startup.swift), so the brief opens complete, not at a fixed 1.2 s.
+            Startup.shared.whenReady {
                 BugSquash.shared.check(model, force: (forced ?? 0) > 0)       // before "Since you left" moves the last-seen time
                 since.check(model, force: forced.map { Date().addingTimeInterval(-$0 * 3600) })
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in SinceYouLeft.markSeen(model.selectedProjectId) }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in BugSquash.shared.check(model); since.check(model) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in guard Startup.shared.ready else { return }; BugSquash.shared.check(model); since.check(model) }
         .onChange(of: model.selectedProjectId) { old, _ in
             SinceYouLeft.markSeen(old)
             if since.brief != nil { since.brief = nil }
             if BugSquash.shared.offer != nil { BugSquash.shared.offer = nil }
-            DispatchQueue.main.async { BugSquash.shared.check(model); since.check(model) }
+            DispatchQueue.main.async { guard Startup.shared.ready else { return }; BugSquash.shared.check(model); since.check(model) }
         }
         .blackTitleBar()          // black top bar with the Mac's blur (TitleBar.swift)
         .toolbar {
@@ -261,7 +262,9 @@ struct WebHost: NSViewRepresentable {
 
 struct TerminalPane: View {
     @EnvironmentObject var model: AppModel
-    @AppStorage("sessionLayout", store: Prefs.store) private var layout: SessionLayout = .list
+    @AppStorage("sessionLayout", store: Prefs.store) private var layout: SessionLayout = .cards   // Gallery by default (request r261204-182202)
+    /// The terminal layout to go back to from the cards.
+    @AppStorage("sessionLayoutTerm", store: Prefs.store) private var termLayout: SessionLayout = .list
     @AppStorage(Prefs.boardTab, store: Prefs.store) private var tab: BoardTab = .test
     @AppStorage(Prefs.sessionsFollowTab, store: Prefs.store) private var follow = true
     @State private var othersOpen = false
@@ -278,6 +281,9 @@ struct TerminalPane: View {
         Group {
             if all.isEmpty && project.processes.isEmpty {
                 EmptyTerminals(project: project)
+            } else if layout == .cards {
+                // Sessions mode (choice session-ui-mode): cards by state, the terminal only on demand.
+                SessionCardsPane(project: project, terminal: { AnyView(terminal($0)) }, leave: { layout = termLayout })
             } else if layout == .tabs {
                 VStack(spacing: 0) {
                     HStack(spacing: 4) {
@@ -297,8 +303,8 @@ struct TerminalPane: View {
                         CloseWrappedButton(count: wrapped.count) { model.closeWrapped(projectId: project.id) }
                         if !split.folded.isEmpty { FoldedSessionsButton(count: split.folded.count, open: $othersOpen) }
                         FollowTabToggle()
-                        NewSessionButton(project: project)
                         layoutToggle
+                        NewSessionButton(project: project)
                     }
                     .padding(.horizontal, 8)
                     .background(Color(hex: 0x0b0c0f))
@@ -312,18 +318,15 @@ struct TerminalPane: View {
                         HStack {
                             Text(follow ? tab.short : "SESSIONS").font(Brand.label(9)).tracking(0.8).foregroundStyle(follow ? tab.color : Brand.mute)
                             Spacer()
-                            NewSessionButton(project: project)
                             layoutToggle
+                            NewSessionButton(project: project)
                         }.padding(.bottom, 2)
                         FollowTabToggle().padding(.bottom, 2)
-                        CloseWrappedButton(count: wrapped.count) { model.closeWrapped(projectId: project.id) }
                         ScrollView {
                             VStack(alignment: .leading, spacing: 3) {
-                                ForEach(split.shown) { s in
-                                    SessionChip2(session: s, selected: current?.id == s.id, wrapped: wrapped.contains(s.id), vertical: true,
-                                                 stage: follow ? stageTag(s) : model.stage(of: s),
-                                                 select: { model.selectedSession[project.id] = s.id }, close: { model.close(s) })
-                                }
+                                // To ship and Done grouped, one line each (request r261204-180748).
+                                SessionColumnList(project: project, sessions: split.shown, wrapped: wrapped, current: current,
+                                                  stage: { follow ? stageTag($0) : model.stage(of: $0) })
                                 if follow && split.shown.isEmpty {
                                     Text("No sessions on \(tab.title.capitalized)").font(.system(size: S(11))).foregroundStyle(Brand.mute.opacity(0.7)).padding(.horizontal, 6)
                                 }
@@ -371,11 +374,14 @@ struct TerminalPane: View {
     }
 
     private var layoutToggle: some View {
-        Button { layout = layout == .tabs ? .list : .tabs } label: {
-            Image(systemName: layout == .tabs ? "sidebar.right" : "rectangle.topthird.inset.filled").font(.system(size: S(11)))
+        HStack(spacing: 4) {
+            Button { layout = layout == .tabs ? .list : .tabs } label: {
+                Image(systemName: layout == .tabs ? "sidebar.right" : "rectangle.topthird.inset.filled").font(.system(size: S(11))).padding(3)
+            }
+            .buttonStyle(HoverPillButton())
+            .help(layout == .tabs ? "Sessions as a list beside the terminal (⌘B)" : "Sessions as tabs on top (⌘B)")
+            SessionModeSwitch(gallery: false, toGallery: { termLayout = layout; layout = .cards }, toTerminal: {})
         }
-        .buttonStyle(SteerButton()).foregroundStyle(Brand.mute)
-        .help(layout == .tabs ? "Sessions as a list beside the terminal (⌘B)" : "Sessions as tabs on top (⌘B)")
     }
 }
 

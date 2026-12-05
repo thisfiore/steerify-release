@@ -19,12 +19,16 @@ struct RequestSheet: View {
     let project: Project
     @State private var text = ""
     @State private var images: [URL] = []
+    @State private var texts: [LongText.Piece] = []   // long pastes, kept as files (LongText.swift)
+    @State private var pasteKeys: Any?                // ⌘V while the sheet is open
+    @State private var here = WindowBox()             // the window this sheet is in
     @State private var context: String?
     @State private var contextTitle: String?
     @State private var triage = Triage(kind: .refine, kindWhy: "", chapter: nil, chapterWhy: "")
     @State private var refining: Task<Void, Never>?
     @State private var kindSet: RequestKind?          // your override
     @State private var chapterSet: String??           // your override (.some(nil) = "no chapter")
+    @State private var effortSet: Effort?             // your pick; nil = what Settings → Behaviour starts on (Effort.swift)
     @State private var dropping = false
     @State private var capturing = false
     @State private var clipboardHasImage = false
@@ -43,7 +47,18 @@ struct RequestSheet: View {
     private var board: BoardStore { model.board(for: project) }
     private var kind: RequestKind { kindSet ?? triage.kind }
     private var chapter: String? { chapterSet ?? triage.chapter }
-    private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var effortSuggested: Effort { Effort.suggested(kind: kind, text: asked) }
+    private var effort: Effort { effortSet ?? Effort.initial(kind: kind, text: asked) }
+    private var effortWhy: String {
+        if effortSet != nil { return "you picked it" }
+        if Effort.start == .last, let l = Effort.last { return "\(l.label) · your last one" }
+        return "\(effortSuggested.label) for a \(kind.label.lowercased())" + (effortSuggested == .high && kind != .feature && kind != .question ? " that needs thinking" : "")
+    }
+    private var empty: Bool { texts.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// What triage reads: your words, else the start of what you pasted.
+    private var asked: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? (texts.first.map { "Pasted text: " + $0.first } ?? "") : text
+    }
     /// A mark lives while its picture is attached and its badge is still in the text (delete ② in the text, the mark goes).
     private var liveMarks: [ShotMark] { marks.filter { images.contains($0.img) && text.contains($0.badge) } }
     /// Opened from outside a project (menu bar, ⌃⌥N): the project is a question, so it is guessed and named on the button.
@@ -68,6 +83,7 @@ struct RequestSheet: View {
                 OnbRequestTip { text = $0 }   // the pixel mate's tip, during the guide only
                 editor
                 if !shots.isEmpty { RecentShotsStrip(shots: shots, thumbs: shotThumbs, images: $images, onMore: pickOlder) }
+                if !texts.isEmpty { textChips }
                 attachments
                 if let c = context { contextRow(c) }
                 if empty {
@@ -86,10 +102,16 @@ struct RequestSheet: View {
             .padding(.top, 50)
             .onDrop(of: [.fileURL, .image], isTargeted: $dropping) { drop($0) }
         }
+        .background(WindowReader(box: here))
         .onAppear(perform: setUp)
-        .onDisappear { shotWatch?.cancel(); shotWatch = nil }
+        .onDisappear { shotWatch?.cancel(); shotWatch = nil; if let k = pasteKeys { NSEvent.removeMonitor(k); pasteKeys = nil } }
         .onChange(of: project.id) { _, _ in projectChanged() }
-        .onChange(of: text) { _, _ in retriage(); guessProject() }
+        .onChange(of: text) { old, new in
+            // A long piece that came in another way than ⌘V (menu Paste, a drop, a seed): out of the box, into a file.
+            if let cut = LongText.inserted(old, new), attach(cut.piece) { text = cut.rest; return }
+            retriage(); guessProject()
+        }
+        .onChange(of: texts) { _, _ in retriage(); guessProject() }
         .onChange(of: images) { old, new in if let added = new.last(where: { !old.contains($0) }) { shown = added } }
         .onKeyPress(.escape) { close(); return .handled }
         .onExitCommand { close() }
@@ -183,6 +205,44 @@ struct RequestSheet: View {
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(focused ? Brand.amber.opacity(0.6) : Brand.line2))
     }
 
+    private var textChips: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(texts) { t in
+                HStack(spacing: 7) {
+                    Image(systemName: "doc.text").font(.system(size: S(11))).foregroundStyle(Brand.amber)
+                    Text("Pasted text · \(t.size)").font(.system(size: S(11.5), weight: .semibold)).foregroundStyle(Brand.ink).fixedSize()
+                    Text(t.first).font(.system(size: S(11))).foregroundStyle(Brand.mute).lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    Button { texts.removeAll { $0 == t } } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
+                        .buttonStyle(.plain).foregroundStyle(Brand.mute).help("Remove it")
+                }
+                .padding(.horizontal, 9).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 9).fill(Brand.panel))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line2))
+                .help("Long text: attached as a file, Claude reads it from there")
+            }
+        }
+    }
+
+    /// Keep a long text as a file. False if it could not be written (then it stays where it was).
+    @discardableResult
+    private func attach(_ s: String) -> Bool {
+        guard let p = LongText.save(s) else { return false }
+        texts.append(p)
+        return true
+    }
+
+    /// ⌘V with a long text: taken before the editor lays it out (that alone takes seconds on a big log).
+    private func watchPaste() {
+        pasteKeys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            guard e.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+                  e.charactersIgnoringModifiers?.lowercased() == "v", model.requestOpen,
+                  let w = here.window, e.window === w, w.firstResponder is NSTextView,   // two windows, two sheets: only its own
+                  let s = NSPasteboard.general.string(forType: .string), LongText.isLong(s), attach(s) else { return e }
+            return nil
+        }
+    }
+
     private var attachments: some View {
         HStack(spacing: 8) {
             ForEach(images.filter { !shots.contains($0) }, id: \.self) { u in
@@ -272,6 +332,7 @@ struct RequestSheet: View {
                 .frame(minWidth: 60, maxWidth: 260, alignment: .trailing).layoutPriority(-1)
             }
             Text(nextLine).font(.system(size: S(11))).foregroundStyle(Brand.ink.opacity(0.75)).fixedSize(horizontal: false, vertical: true)
+            EffortPicker(value: effort, suggested: effortSuggested, why: effortWhy) { effortSet = $0 == effortSuggested && Effort.start == .suggest ? nil : $0 }
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 12).fill(Brand.panel))
@@ -345,7 +406,9 @@ struct RequestSheet: View {
     }
 
     private func setUp() {
-        text = model.requestSeed; model.requestSeed = ""
+        // A long seed (a search typed in ⌘K, a handed-over log) goes straight to a file: the editor never sees it.
+        if !(LongText.isLong(model.requestSeed) && attach(model.requestSeed)) { text = model.requestSeed }
+        model.requestSeed = ""
         touched = Dictionary(uniqueKeysWithValues: model.projects.map { ($0.id, Self.lastTouched($0)) })
         if let k = model.requestKindSeed { kindSet = k; model.requestKindSeed = nil }
         grabFocus()
@@ -354,12 +417,29 @@ struct RequestSheet: View {
         let pb = NSPasteboard.general
         clipboardHasImage = pb.string(forType: .string) == nil && [.png, .tiff].contains(where: { pb.data(forType: $0) != nil })
         retriage()
+        watchPaste()
         loadShots()
         // macOS can finish writing a new screenshot (pixels, "screen capture" tag) just after the folder changes: look again.
         shotWatch = RecentShots.watch { loadShots(); DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { loadShots() } }
         // Test hooks: `--request-img <png>` attaches a picture, `--request-send file|claude` sends after 2 s.
         let a = CommandLine.arguments
+        // `--request-paste <file>`: that file's text as a long ⌘V.
+        if let i = a.firstIndex(of: "--request-paste"), i + 1 < a.count, let s = try? String(contentsOfFile: a[i + 1], encoding: .utf8) { attach(s) }
         if let i = a.firstIndex(of: "--request-img"), i + 1 < a.count { images.append(URL(fileURLWithPath: a[i + 1])) }
+        // `--request-clip key|menu`: the clipboard pasted by ⌘V or by the menu 3 s in; logs the longest stall of the main thread.
+        if let i = a.firstIndex(of: "--request-clip"), i + 1 < a.count {
+            let key = a[i + 1] == "key"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                let w = NSApp.windows.first { $0.identifier?.rawValue == "main-test" }
+                let tv = w?.firstResponder as? NSTextView
+                var last = Date(), worst = 0.0
+                let tick = Timer.scheduledTimer(withTimeInterval: 0.02, repeats: true) { _ in worst = max(worst, Date().timeIntervalSince(last)); last = Date() }
+                if key, let w, let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
+                                                       context: nil, characters: "v", charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9) { NSApp.postEvent(e, atStart: false) }
+                else { tv?.paste(nil) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { tick.invalidate(); NSLog("request-clip \(key ? "key" : "menu"): textview=\(tv != nil) files=\(texts.count) bytes=\(texts.first?.bytes ?? 0) box=\(text.utf8.count) worst stall \(Int(worst * 1000)) ms") }
+            }
+        }
         // `--request-mark "dot:x,y;rect:x,y,w,h"` (0–1) marks the last picture, as ⌘-click and drag would.
         if let i = a.firstIndex(of: "--request-mark"), i + 1 < a.count, let u = images.last {
             for part in a[i + 1].split(separator: ";") {
@@ -416,16 +496,16 @@ struct RequestSheet: View {
     /// Pick A of request-project-guess: the words answer at once, Apple Intelligence after a pause; unsure → the window's project.
     private func guessProject() {
         guard pickProject, !handPicked else { return }
-        let ps = ProjectGuesser.profiles(model), asked = text
+        let ps = ProjectGuesser.profiles(model), asked = LongText.start(self.asked)
         let w = ProjectGuesser.words(asked, ps)
         apply(w.guess)
         guessing?.cancel()
         guard w.named == nil, !w.backed.isEmpty else { return }       // named, or nothing to choose from: no model call
         guessing = Task {
             try? await Task.sleep(for: .milliseconds(700))
-            guard !Task.isCancelled, asked == text else { return }
+            guard !Task.isCancelled, asked == LongText.start(self.asked) else { return }
             let read = await ProjectGuesser.ai(asked, ps)
-            guard asked == text, !handPicked else { return }
+            guard asked == LongText.start(self.asked), !handPicked else { return }
             let final = ProjectGuesser.decide(w, model: read)
             if CommandLine.arguments.contains("--dry-sessions") {   // test copies: how the guess was made
                 FileHandle.standardError.write("GUESS words=\(w.scores.prefix(3).map { "\($0.name):\(String(format: "%.1f", $0.score))" }) ai=\(String(describing: read.map { $0?.projectId ?? "unsure" })) final=\(final?.projectId ?? "none")\n".data(using: .utf8)!)
@@ -444,17 +524,17 @@ struct RequestSheet: View {
         let chs = board.triageChapters
         let ctx = model.chapter(of: context, in: project)
         let lessons = TriageLessons.load(project.boardDir)
-        let words = RequestTriage.classify(text, chapters: chs, context: ctx, lessons: lessons)
+        let asked = LongText.start(self.asked)
+        let words = RequestTriage.classify(asked, chapters: chs, context: ctx, lessons: lessons)
         triage = words
         // Apple Intelligence refines it once you pause typing (free, on this Mac); the word model stays if it is off.
-        let asked = text
         refining?.cancel()
         refining = Task {
             try? await Task.sleep(for: .milliseconds(700))
-            guard !Task.isCancelled, asked == text else { return }
+            guard !Task.isCancelled, asked == LongText.start(self.asked) else { return }
             var t = await RequestTriage.refine(asked, chapters: chs, context: ctx, words: words, lessons: lessons) ?? words
             if let c = await RequestTriage.refineChapter(asked, chapters: chs, words: t) { t = c }
-            if asked == text && t != words { triage = t }
+            if asked == LongText.start(self.asked) && t != words { triage = t }
         }
     }
 
@@ -527,15 +607,16 @@ struct RequestSheet: View {
 
     private func send(fileOnly: Bool) {
         guard !empty else { return }
-        let k = kind, ch = chapter
+        let k = kind, ch = chapter, e = effort
+        Prefs.store.set(e.rawValue, forKey: Prefs.lastEffort)
         // Marked pictures go as a copy with the dots and areas drawn in; the original stays as it was.
         let drops = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Steerify/drops", isDirectory: true)
         let live = liveMarks
         let sent = images.map { u in ShotBurn.burn(u, marks: live.filter { $0.img == u }, into: drops) ?? u }
-        let id = model.fileRequest(projectId: project.id, text: text, kind: k, guess: triage.kind, chapter: ch, images: sent,
-                                   context: context, contextTitle: contextTitle, fileOnly: fileOnly)
+        let id = model.fileRequest(projectId: project.id, text: asked, kind: k, guess: triage.kind, chapter: ch, images: sent,
+                                   texts: texts.map(\.url), context: context, contextTitle: contextTitle, effort: e, fileOnly: fileOnly)
+        guard id != nil else { model.showToast("Could not file the request"); return }   // the sheet stays: nothing typed or pasted is lost
         close()
-        guard id != nil else { model.showToast("Could not file the request"); return }
         let where_ = k == .fix || k == .refine ? "“\(RequestLog.fixesChapter)”" : k == .feature ? "a chapter draft" : k == .task ? "Tasks" : "a choice"
         let away = project.id != model.selectedProjectId ? "\(project.name) · " : ""   // filed elsewhere: say where, you stay here
         model.showToast(away + (fileOnly ? "Filed: \(k.label.lowercased()) → \(where_)" : "Filed: \(k.label.lowercased()) → \(where_) · Claude is on it"),
@@ -545,6 +626,18 @@ struct RequestSheet: View {
     private func close() { model.requestOpen = false }
 }
 
+/// Which window a SwiftUI view is in.
+final class WindowBox { weak var window: NSWindow? }
+private struct WindowReader: NSViewRepresentable {
+    let box: WindowBox
+    final class V: NSView {
+        var box: WindowBox?
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); box?.window = window }
+    }
+    func makeNSView(context: Context) -> V { let v = V(); v.box = box; return v }
+    func updateNSView(_ v: V, context: Context) { v.box = box; box.window = v.window }
+}
+
 /// One line of the request history: what you asked, where it went, what it is now.
 struct RequestRow: View {
     @EnvironmentObject var model: AppModel
@@ -552,31 +645,59 @@ struct RequestRow: View {
     let r: BoardRequest
     var onOpen: () -> Void = {}
 
+    @State private var hover = false
+
+    /// Filed, no session yet: the Start button says it, so the status is left out.
+    private var waiting: Bool { r.status == "filed" && model.board(for: project).lastLink("request:" + r.id) == nil }
+
     var body: some View {
         let st = model.requestState(r, in: project)
-        HStack(spacing: 8) {
-            Text(r.kind.label.uppercased()).font(Brand.label(8)).foregroundStyle(r.kind.color).frame(width: 74, alignment: .leading)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(r.short).font(.system(size: S(12))).foregroundStyle(Brand.ink).lineLimit(1).truncationMode(.tail)
-                Text(whereLine).font(.system(size: S(10.5))).foregroundStyle(Brand.mute).lineLimit(1)
+        HStack(spacing: 10) {
+            Text(r.kind.short).font(.system(size: S(10), weight: .semibold)).foregroundStyle(r.kind.color)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(Capsule().fill(r.kind.color.opacity(0.14)))
+                .frame(width: S(66), alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(r.short).font(.system(size: S(12.5), weight: .medium)).foregroundStyle(Brand.ink).lineLimit(1).truncationMode(.tail)
+                Text(whereLine).font(.system(size: S(10.5))).foregroundStyle(Brand.mute).lineLimit(1).truncationMode(.middle)
             }
-            Spacer(minLength: 6)
-            if r.fromGitHub, let u = r.context.flatMap(URL.init(string:)) { Button { NSWorkspace.shared.open(u) } label: { Text("#" + u.lastPathComponent).font(.system(size: S(10.5), weight: .semibold)) }.buttonStyle(.plain).foregroundStyle(Brand.mute).help(r.contextTitle ?? "GitHub issue") }
-            if r.fromPhone { Image(systemName: "iphone").font(.system(size: S(10.5))).foregroundStyle(Brand.mute).help("Filed from the iPhone") }
-            if !r.imgs.isEmpty { Label("\(r.imgs.count)", systemImage: "photo").font(.system(size: S(10.5))).foregroundStyle(Brand.mute) }
+            Spacer(minLength: 8)
+            // Fixed columns on the right, so every row lines up: source · attachments · answer · state / Start.
+            HStack(spacing: 8) {
+                if r.fromGitHub, let u = r.context.flatMap(URL.init(string:)) { Button { NSWorkspace.shared.open(u) } label: { Text("#" + u.lastPathComponent).font(.system(size: S(10.5), weight: .semibold)) }.buttonStyle(.plain).foregroundStyle(Brand.mute).help(r.contextTitle ?? "GitHub issue") }
+                if r.fromPhone { Image(systemName: "iphone").font(.system(size: S(10.5))).foregroundStyle(Brand.mute).help("Filed from the iPhone") }
+                if !r.imgs.isEmpty { Label("\(r.imgs.count)", systemImage: "photo").font(.system(size: S(10.5))).foregroundStyle(Brand.mute).help("\(r.imgs.count) screenshot(s)") }
+                if !r.files.isEmpty { Label("\(r.files.count)", systemImage: "doc.text").font(.system(size: S(10.5))).foregroundStyle(Brand.mute) }
+            }
+            .labelStyle(.titleAndIcon)
+            .frame(width: S(70), alignment: .trailing)
             AnswerBadge(project: project, r: r)   // Answers.swift: reply to the person who filed it
-            Text(st.0).font(.system(size: S(10.5), weight: .semibold)).foregroundStyle(st.1)
-            if r.status == "filed" && model.board(for: project).lastLink("request:" + r.id) == nil {
-                Button { onOpen(); model.startRequestSession(projectId: project.id, id: r.id) } label: {
-                    HStack(spacing: 3) { ClaudeSpark(size: S(10), color: Brand.claude); Text("Start") }.font(.system(size: S(11)))
-                }.buttonStyle(SteerButton()).foregroundStyle(Brand.claude).help("Start the briefed Claude session for this request")
+                .frame(width: S(104), alignment: .leading)
+            Group {
+                if waiting {
+                    Button { onOpen(); model.startRequestSession(projectId: project.id, id: r.id) } label: {
+                        HStack(spacing: 3) { ClaudeSpark(size: S(10), color: Brand.claude); Text("Start") }.font(.system(size: S(11), weight: .semibold))
+                    }.buttonStyle(SteerButton()).foregroundStyle(Brand.claude).help("Start the briefed Claude session for this request")
+                } else {
+                    Text(st.0).font(.system(size: S(10.5), weight: .semibold)).foregroundStyle(st.1).lineLimit(1)
+                }
             }
+            .frame(width: S(112), alignment: .trailing)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 4).padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(hover ? 0.05 : 0)))
         .contentShape(Rectangle())
+        .onHover { hover = $0 }
         .onTapGesture { open() }
         .pointerStyle(.link)
-        .help(r.note ?? r.text)
+        .help(tip)
+    }
+
+    /// The hover text: short, so it never covers the rows below.
+    private var tip: String {
+        let t = (r.note ?? r.text).trimmingCharacters(in: .whitespacesAndNewlines)
+        let first = t.components(separatedBy: "\n\n").first ?? t
+        return first.count > 220 ? String(first.prefix(220)) + "…" : first
     }
 
     private var whereLine: String {

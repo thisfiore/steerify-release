@@ -70,6 +70,15 @@ final class BugSquash: ObservableObject {
         let ranked = Self.plainRank(bugs)
         var o = SquashOffer(projectId: p.id, bugs: ranked, picked: Self.defaultPicks(ranked))
         offer = o
+        // Bugs filed since the last sync (GitHub issues, the feedback form) join the open modal, unticked.
+        model.checkInboxesNow(p) { [weak self, weak model] in
+            guard let self, let model, var cur = self.offer, cur.projectId == p.id else { return }
+            let have = Set(cur.bugs.map(\.id))
+            let fresh = Self.openBugs(model, p).filter { !have.contains($0.id) }
+            guard !fresh.isEmpty else { return }
+            cur.bugs = Self.plainRank(fresh) + cur.bugs
+            self.offer = cur
+        }
         guard LocalAI.ready, ranked.count > 1 else { return }
         Task {
             guard let ai = await Self.aiRank(ranked), offer?.projectId == p.id else { return }
@@ -232,6 +241,7 @@ final class BugSquash: ObservableObject {
             var lines = ["\(i + 1). request \(r.id) · \(s.tag) · filed \(s.age) ago · \(r.contextTitle ?? (r.fromGitHub ? "GitHub issue" : "feedback form"))",
                          "\"\"\"\n\(r.text)\n\"\"\""]
             if !r.imgs.isEmpty { lines.append("Screenshots (open each one): " + r.imgs.map { (p.boardDir as NSString).appendingPathComponent($0) }.joined(separator: " ")) }
+            if !r.files.isEmpty { lines.append(r.filesLine(p.boardDir)) }
             if let c = r.chapter { lines.append("Chapter it is about: \"\(c)\"") }
             if let road = r.became.first(where: { $0.hasPrefix("road:") }), let it = b.roadmap.first(where: { "road:" + $0.id == road }) {
                 lines.append("Key result: \"\(it.text)\"")
@@ -289,7 +299,10 @@ private struct BugSquashSheet: View {
                 .overlay(alignment: .bottom) { LinearGradient(colors: [.clear, Brand.panel], startPoint: .top, endPoint: .bottom).frame(height: S(18)) }
                 .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22))
             VStack(alignment: .leading, spacing: 8) {
-                Text("BUG SQUASH").font(Brand.label(10)).tracking(1.4).foregroundStyle(Brand.red)
+                HStack(spacing: 8) {
+                    Text("BUG SQUASH").font(Brand.label(10)).tracking(1.4).foregroundStyle(Brand.red)
+                    InboxCheckBadge()
+                }
                 Text("\(offer.bugs.count) bug\(offer.bugs.count == 1 ? "" : "s") from your users")
                     .font(.system(size: S(19), weight: .bold)).foregroundStyle(.white)
                 Text(offer.ai ? "Apple Intelligence picked the most urgent. Untick or add." : "The most urgent are ticked. Untick or add.")
@@ -448,5 +461,23 @@ struct BugSquashButton: View {
             .buttonStyle(SteerButton())
             .help("Pick the most urgent bugs and let one Claude session fix them")
         }
+    }
+}
+
+/// "CHECKING FOR NEW BUGS…" while the inboxes are read, then "N NEW" for a moment (Bug squash, All requests).
+struct InboxCheckBadge: View {
+    @ObservedObject private var check = InboxCheck.shared
+    var body: some View {
+        Group {
+            if check.running {
+                HStack(spacing: 5) {
+                    ProgressView().controlSize(.mini)
+                    Text("CHECKING FOR NEW BUGS…").font(Brand.label(8.5)).tracking(0.8)
+                }.foregroundStyle(Brand.mute)
+            } else if check.found > 0 {
+                Text("\(check.found) NEW").font(Brand.label(8.5)).tracking(0.8).foregroundStyle(Brand.amber)
+            }
+        }
+        .help("Steerify reads GitHub issues and your feedback form each time this opens.")
     }
 }

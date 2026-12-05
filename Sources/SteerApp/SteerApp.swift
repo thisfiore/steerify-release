@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         testWindow = w
         // `--snapshot <file.png> [seconds]`: render the window (titlebar + toolbar included) to a PNG, then quit.
         let a = CommandLine.arguments
-        if a.contains("--snapshot") || a.contains("--scroll-bench") || a.contains("--churn-bench") || a.contains("--switch-bench") {
+        if a.contains("--snapshot") || (a.contains("--views-check") && !a.contains("--visible")) || a.contains("--scroll-bench") || a.contains("--churn-bench") || a.contains("--switch-bench") {
             // Snapshot and speed runs render without ever showing: transparent, click-through (the window still lays
             // out and draws, so the timings hold; nothing appears over what you are doing).
             w.alphaValue = 0
@@ -179,6 +179,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let out = a[i + 1], other = a[i + 2], at = (i + 3 < a.count ? Double(a[i + 3]) : nil) ?? 6
             DispatchQueue.main.asyncAfter(deadline: .now() + at) { PerfBench.switchProjects(w, m, to: other, out: out) }
         }
+        // Test hook: `--views-check <out.json> <view>` (`--seed n`): open a main view and use it, with a watchdog (ViewsCheck.swift).
+        if let i = a.firstIndex(of: "--views-check"), i + 2 < a.count, a.contains("--background") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { ViewsCheck.run(w, m, view: a[i + 2], out: a[i + 1]) }
+        }
         // Test hook: `--churn-bench <out.json> [seconds]`: 120 changes of the app's shared state, then the mouse down the
         // board list, each timed until the window has drawn again. What the board costs while you work beside it.
         if let i = a.firstIndex(of: "--churn-bench"), i + 1 < a.count {
@@ -190,6 +194,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let name = a[i + 1], at = (i + 2 < a.count ? Double(a[i + 2]) : nil) ?? 4
             DispatchQueue.main.asyncAfter(deadline: .now() + at) { SwitchLoader.shared.show(name, hold: true) }
         }
+        // The startup card on this window (restores `--test-persist` sessions); without --startup it is ready at once.
+        Startup.shared.begin(m)
         SteerApp.applyTestArgs(m)
         m.startAutomation()
     }
@@ -347,7 +353,7 @@ struct SteerApp: App {
             }
         }
         // `--test-persist`: sessions saved / restored in the test settings, as a real restart does (test windows skip the main window's onAppear).
-        if a.contains("--test-persist") { m.restoreSessions() }
+        // (The startup card restores them: Startup.begin, from the test window, Startup.swift.)
         // `--resume-demo`: the "stopped when Steerify quit" modal with invented sessions (screenshots; Resume sends nothing).
         if a.contains("--resume-demo") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { ResumeInterrupted.shared.showDemo() } }
         if a.contains("--resume-demo-sail") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { ResumeInterrupted.shared.resume(m) } }
@@ -412,6 +418,10 @@ struct SteerApp: App {
         // Test hooks (request r261123-100223): `--claude-adds <project> <ref> [s]` acts as if a Claude session of that
         // project added a choice / chapter (the MCP "focus" message); `--next-list [s]` opens the ⌘J list;
         // `--jump-next [s]` presses ⌘J.
+        // Test hook: `--notes-hint <ref>`: print what a session started on that item is told first (Nudges.swift), then quit.
+        if let i = a.firstIndex(of: "--notes-hint"), i + 1 < a.count, let p = m.project {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { print(m.notesHint(a[i + 1], in: p) ?? "(nothing)"); fflush(stdout); exit(0) }
+        }
         // Test hook: `--road-segments`: print each roadmap section of the open project (RoadSegments.swift), then quit.
         if a.contains("--road-segments"), let p = m.project {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
@@ -456,6 +466,83 @@ struct SteerApp: App {
                 if let img = r.nsImage, let t = img.tiffRepresentation, let rep = NSBitmapImageRep(data: t) {
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: a[i + 1]))
                 }
+            }
+        }
+        // `--toast-shot <png> [s]`: one notification card per kind, rendered on their own (look check).
+        if let i = a.firstIndex(of: "--toast-shot"), i + 1 < a.count {
+            let at = (i + 2 < a.count ? Double(a[i + 2]) : nil) ?? 3
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                let msgs: [(String, String?)] = [
+                    ("Added “New bugs checked when the bug modals open”", nil),
+                    ("Delivered “Order by Last Updated on the requests list”", "test:x"),
+                    ("Shipped Steerify 0.5.31 to everyone", nil),
+                    ("You chose “Tinted card per kind” for notifications", "choice:x"),
+                    ("Approved: give more room for notification text", nil),
+                    ("Couldn't push to origin: the remote has new commits", nil),
+                ]
+                let v = VStack(alignment: .leading, spacing: 16) {
+                    ForEach(Array(msgs.enumerated()), id: \.offset) { _, t in
+                        ToastCard(toast: AppModel.Toast(message: t.0, projectId: nil, ref: t.1))
+                    }
+                }.padding(24).background(Brand.bg).environmentObject(m).preferredColorScheme(.dark)
+                let r = ImageRenderer(content: v); r.scale = 3
+                if let img = r.nsImage, let t = img.tiffRepresentation, let rep = NSBitmapImageRep(data: t) {
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: a[i + 1]))
+                }
+                NSApp.terminate(nil)
+            }
+        }
+        // `--session-chip-shot <png> [s]`: session cards of the column on their own (a shipped "Release" session, a pick just sent).
+        if let i = a.firstIndex(of: "--session-chip-shot"), i + 1 < a.count, let p = m.project, let repo = p.repos.first {
+            let at = (i + 2 < a.count ? Double(a[i + 2]) : nil) ?? 3
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                @MainActor func mk(_ t: String, _ st: SessionStatus, ping: String? = nil) -> TerminalSession {
+                    let s = TerminalSession(project: p, repo: repo, kind: .claude, dry: true)
+                    s.title = t; s.status = st
+                    if let ping { s.pinged = PingNote(text: ping, at: Date()) }
+                    return s
+                }
+                let rows: [(TerminalSession, BoardTab?)] = [
+                    (mk("Release · Acme", .idle), .release),
+                    (mk("New · Testing model", .idle, ping: "Tinted card per kind"), .release),
+                    (mk("Build · Artists Mac App Ideas", .working, ping: "Option B, more compact"), .test),
+                ]
+                let v = VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                        SessionChip2(session: r.0, selected: false, vertical: true, stage: r.1, select: {}, close: {})
+                    }
+                }.frame(width: 210).padding(12).background(Brand.panel).environmentObject(m).preferredColorScheme(.dark)
+                let r = ImageRenderer(content: v); r.scale = 7
+                if let img = r.nsImage, let t = img.tiffRepresentation, let rep = NSBitmapImageRep(data: t) {
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: a[i + 1]))
+                }
+                NSApp.terminate(nil)
+            }
+        }
+        // `--session-column-shot <png> [s]`: the session column with To ship and Done grouped (request r261204-180748).
+        if let i = a.firstIndex(of: "--session-column-shot"), i + 1 < a.count, let p = m.project, let repo = p.repos.first {
+            let at = (i + 2 < a.count ? Double(a[i + 2]) : nil) ?? 3
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                @MainActor func mk(_ t: String, _ st: SessionStatus) -> TerminalSession {
+                    let s = TerminalSession(project: p, repo: repo, kind: .claude, dry: true)
+                    s.title = t; s.status = st
+                    return s
+                }
+                let active = [mk("Build · Effort estimate", .working), mk("Fix · CTA alignment", .waiting)]
+                let ship = ["Test Results UI", "Edit requests", "Order by Last Updated", "Give more room", "UI Improvement Ideas",
+                            "UI Fix", "Test button", "Session UI Design", "Session without"].map { mk("New · " + $0, .idle) }
+                let done = ["Ship · Choices name the part", "Fix · Board sync", "Plan · iPhone roadmap"].map { mk($0, .idle) }
+                let doneIds = Set(done.map(\.id)), shipIds = Set(ship.map(\.id))
+                let pr = m.products(p).first
+                let v = SessionColumnList(project: p, sessions: active + ship + done, wrapped: doneIds, current: nil, stage: { _ in nil },
+                                          fixedBucket: { doneIds.contains($0.id) ? .done : shipIds.contains($0.id) ? .toShip : .active },
+                                          fixedShips: pr.map { [($0, "Ship \($0.name) · 13", 13)] })
+                    .frame(width: 190).padding(10).background(Color(hex: 0x0b0c0f)).environmentObject(m).preferredColorScheme(.dark)
+                let r = ImageRenderer(content: v); r.scale = 8
+                if let img = r.nsImage, let t = img.tiffRepresentation, let rep = NSBitmapImageRep(data: t) {
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: a[i + 1]))
+                }
+                NSApp.terminate(nil)
             }
         }
         if let i = a.firstIndex(of: "--jump-next") {
@@ -633,7 +720,9 @@ struct SteerApp: App {
                 .onChange(of: preset) { _, _ in model.applyFonts() }
                 .onAppear {
                     delegate.model = model
-                    model.restoreSessions()
+                    // The startup card: restores the sessions, then 3 more phases (Startup.swift). Test runs start it
+                    // from their own window (applyTestArgs), not from this hidden one.
+                    if !CommandLine.arguments.contains("--background") { Startup.shared.begin(model) }
                     model.watchForUpdates()
                     AppUpdater.shared.start(model)
                     model.startAutomation()
@@ -668,9 +757,18 @@ struct SteerApp: App {
             }
             CommandGroup(after: .sidebar) {
                 Button("Sessions: Tabs on Top / List Beside") {
-                    let cur = SessionLayout(rawValue: Prefs.store.string(forKey: "sessionLayout") ?? "") ?? .list
+                    let cur = SessionLayout(rawValue: Prefs.store.string(forKey: "sessionLayout") ?? "") ?? .cards
                     Prefs.store.set((cur == .tabs ? SessionLayout.list : .tabs).rawValue, forKey: "sessionLayout")
                 }.keyboardShortcut("b", modifiers: .command)
+                Button("Sessions: Gallery / Terminal") {
+                    let cur = SessionLayout(rawValue: Prefs.store.string(forKey: "sessionLayout") ?? "") ?? .cards
+                    if cur == .cards {
+                        Prefs.store.set(Prefs.store.string(forKey: "sessionLayoutTerm") ?? SessionLayout.list.rawValue, forKey: "sessionLayout")
+                    } else {
+                        Prefs.store.set(cur.rawValue, forKey: "sessionLayoutTerm")
+                        Prefs.store.set(SessionLayout.cards.rawValue, forKey: "sessionLayout")
+                    }
+                }.keyboardShortcut("b", modifiers: [.command, .shift])
             }
             CommandMenu("Board") {
                 Button("Search Sessions and Items…") { model.paletteOpen.toggle() }.keyboardShortcut("k", modifiers: .command)

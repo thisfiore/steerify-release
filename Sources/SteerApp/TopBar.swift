@@ -66,12 +66,8 @@ extension AppModel {
     func nextSteps(_ p: Project) -> [NextStep] { TurnMemo.get("next:" + p.id) { computeNextSteps(p) } }
     private func computeNextSteps(_ p: Project) -> [NextStep] {
         let b = board(for: p)
-        let iso = ISO8601DateFormatter(); iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let day = DateFormatter(); day.dateFormat = "yyyy-MM-dd"
         func age(_ s: String?) -> Double {               // days since
-            guard let s else { return 99 }
-            let d = iso.date(from: s) ?? ISO8601DateFormatter().date(from: s) ?? day.date(from: String(s.prefix(10)))
-            return d.map { -$0.timeIntervalSinceNow / 86400 } ?? 99
+            ISODates.parse(s, dayOnly: true).map { -$0.timeIntervalSinceNow / 86400 } ?? 99
         }
         func fresh(_ base: Int, _ days: Double) -> Int { days < 1 ? base + 10 : days < 3 ? base + 5 : days > 14 ? 15 : base }
         var out: [NextStep] = []

@@ -105,6 +105,7 @@ final class FeedbackInboxClock {
     var last: [String: Date] = [:]
     var sentHash: [String: Int] = [:]
     var again = false      // a forced run asked while one was running (an answer sent): run once more right after
+    var waiters: [() -> Void] = []   // their done: called when that extra run ends
 }
 
 @MainActor
@@ -121,7 +122,7 @@ extension AppModel {
 
     func syncFeedbackInbox(force: Bool = false, done: (() -> Void)? = nil) {
         let c = FeedbackInboxClock.shared
-        if c.running, force { c.again = true }
+        if c.running, force { c.again = true; if let done { c.waiters.append(done) }; return }
         guard TaskClock.enabled || force, AppModel.mayWriteBoards, !c.running else { done?(); return }
         let due = projects.compactMap { p -> (Project, String, String, [String: Any], String)? in
             guard let cfg = FeedbackInbox.config(p) else { return nil }
@@ -161,7 +162,11 @@ extension AppModel {
                 if !filed.isEmpty { _ = await FeedbackInbox.call("POST", api + "/ack", secret: sec, json: ["ids": filed]) }
             }
             c.running = false
-            if c.again { c.again = false; syncFeedbackInbox(force: true, done: done) } else { done?() }
+            if c.again {
+                c.again = false
+                let w = c.waiters; c.waiters = []
+                syncFeedbackInbox(force: true) { done?(); w.forEach { $0() } }
+            } else { done?() }
         }
     }
 

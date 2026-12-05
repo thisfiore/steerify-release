@@ -400,17 +400,26 @@ struct MockupViewer: View {
             .overlay(Circle().stroke(Brand.amber.opacity(draft ? 0.9 : 0.35), lineWidth: draft ? 4 : 3).padding(-2))
     }
 
+    /// Scrolls sideways: a mockup with many screens must never push the viewer past the window's edges.
     private func strip(_ m: Mockup, _ list: [MockupScreen], current: Int) -> some View {
-        HStack(spacing: 8) {
-            ForEach(Array(list.enumerated()), id: \.offset) { k, s in
-                VStack(alignment: .leading, spacing: 3) {
-                    MockupThumb(board: board, screen: s, height: S(58)) { open.screen = k; draft = nil }
-                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(k == current ? Brand.amber : .clear, lineWidth: 1.5))
-                    Text("\(k + 1) · \(s.caption)").font(.system(size: S(10))).foregroundStyle(k == current ? Brand.cream : Brand.mute).lineLimit(1)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(list.enumerated()), id: \.offset) { k, s in
+                        VStack(alignment: .leading, spacing: 3) {
+                            MockupThumb(board: board, screen: s, height: S(58)) { open.screen = k; draft = nil }
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(k == current ? Brand.amber : .clear, lineWidth: 1.5))
+                            Text("\(k + 1) · \(s.caption)").font(.system(size: S(10))).foregroundStyle(k == current ? Brand.cream : Brand.mute).lineLimit(1)
+                        }
+                        .frame(width: S(s.device == "phone" ? 60 : 130))
+                        .id(k)
+                    }
                 }
-                .frame(width: S(s.device == "phone" ? 60 : 130))
+                .padding(1)
             }
-            Spacer(minLength: 0)
+            .fixedSize(horizontal: false, vertical: true)
+            .onAppear { proxy.scrollTo(current, anchor: .center) }
+            .onChange(of: current) { _, k in withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(k, anchor: .center) } }
         }
     }
 

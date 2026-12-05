@@ -246,8 +246,13 @@ enum PaletteIndex {
             cmd("claude", "New Claude session", "A free Claude Code session in this project", nil, "terminal start open") { _ = $0.newSession(.claude) },
             cmd("shell", "New shell", "A plain terminal in this project", nil, "terminal zsh") { _ = $0.newSession(.shell) },
             cmd("layout", "Sessions: tabs on top / list beside", "Switch how sessions are laid out", "⌘B", "toggle sidebar panel") { _ in
-                let cur = SessionLayout(rawValue: Prefs.store.string(forKey: "sessionLayout") ?? "") ?? .list
+                let cur = SessionLayout(rawValue: Prefs.store.string(forKey: "sessionLayout") ?? "") ?? .cards
                 Prefs.store.set((cur == .tabs ? SessionLayout.list : .tabs).rawValue, forKey: "sessionLayout")
+            },
+            cmd("cards", "Sessions: gallery / terminal", "The sessions as a gallery of cards by state, the terminal on demand", "⇧⌘B", "sessions mode grid cards gallery hide terminal") { _ in
+                let cur = SessionLayout(rawValue: Prefs.store.string(forKey: "sessionLayout") ?? "") ?? .cards
+                if cur == .cards { Prefs.store.set(Prefs.store.string(forKey: "sessionLayoutTerm") ?? SessionLayout.list.rawValue, forKey: "sessionLayout") }
+                else { Prefs.store.set(cur.rawValue, forKey: "sessionLayoutTerm"); Prefs.store.set(SessionLayout.cards.rawValue, forKey: "sessionLayout") }
             },
             cmd("reload", "Reload board", "Read the board files again", "⌘R", "refresh") { $0.reloadBoard() },
             cmd("add", "Add project…", "Open another steered workspace", "⇧⌘O", "workspace folder") { $0.addWorkspace() },

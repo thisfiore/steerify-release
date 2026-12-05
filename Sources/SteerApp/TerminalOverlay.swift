@@ -113,6 +113,12 @@ enum RecapAway {
 struct TerminalOverlayLayer: View {
     @ObservedObject var session: TerminalSession
     @AppStorage(Prefs.terminalOverlay, store: Prefs.store) private var on = true
+    /// In the Gallery's drawer: a one-line recap and screenshots at half size (request r261204-182202).
+    @Environment(\.compactTerminal) private var compact
+    /// Test hook: `--overlay-demo` draws the overlay on any session (the demo's sessions are shells).
+    private var live: Bool { on && (session.kind == .claude || CommandLine.arguments.contains("--overlay-demo")) }
+    private var shotW: CGFloat { S(compact ? 46 : 92) }
+    private var shotH: CGFloat { S(compact ? 29 : 58) }
 
     @State private var recap: SessionRecap?
     @State private var showRecap = false
@@ -125,14 +131,14 @@ struct TerminalOverlayLayer: View {
 
     var body: some View {
         GeometryReader { geo in
-            if on, session.kind == .claude {
+            if live {
                 // As many screenshots as fit the terminal's width (it can be a narrow column beside the board).
-                let fit: Int = max(1, Int((geo.size.width - 28 + 8) / (S(92) + 8)))
+                let fit: Int = max(1, Int((geo.size.width - 28 + 8) / (shotW + 8)))
                 let pad: CGFloat = bottomPad(geo.size.height)
                 VStack(spacing: 0) {
                     // ① flush with the terminal's top and sides: a banner of the terminal itself, not a floating card
                     // (request r261129-134358); the pane's rounded card clips its corners.
-                    if showRecap, let r = recap { card(r).transition(.move(edge: .top).combined(with: .opacity)) }
+                    if showRecap, let r = recap { (compact ? AnyView(compactCard(r)) : AnyView(card(r))).transition(.move(edge: .top).combined(with: .opacity)) }
                     Spacer(minLength: 0)
                     if !visibleShots.isEmpty { shotsRow(Array(visibleShots.prefix(fit))).transition(.opacity).padding(.horizontal, 14) }
                 }
@@ -237,6 +243,31 @@ struct TerminalOverlayLayer: View {
 
     // MARK: ② Recent screenshots
 
+    /// The recap on one or two lines: label + title, the first bullet, the age.
+    private func compactCard(_ r: SessionRecap) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Text("WHERE IT IS").font(Brand.label(8)).tracking(1).foregroundStyle(Brand.amber).fixedSize()
+                Text(r.title).font(.system(size: S(12), weight: .semibold)).foregroundStyle(Brand.cream).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(age(r)).font(.system(size: S(9.5))).foregroundStyle(Brand.mute).fixedSize()
+            }
+            if let b = r.bullets.first {
+                Text(b).font(.system(size: S(11))).foregroundStyle(Brand.ink.opacity(0.85)).lineLimit(1)
+            }
+        }
+        .padding(.leading, 13).padding(.trailing, 28).padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(hex: 0x14171c))
+        .overlay(alignment: .leading) { Rectangle().fill(Brand.amber).frame(width: 3) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Brand.line2).frame(height: 1) }
+        .overlay(alignment: .trailing) {
+            Button { hideRecap() } label: { Image(systemName: "xmark").font(.system(size: S(8), weight: .bold)) }
+                .buttonStyle(SteerButton()).foregroundStyle(Brand.mute).padding(.trailing, 8).help("Hide the recap")
+        }
+        .onTapGesture { hideRecap() }
+    }
+
     private var visibleShots: [URL] {
         _ = tick
         let since = RecapAway.shotsDismissed[session.id] ?? .distantPast
@@ -246,13 +277,13 @@ struct TerminalOverlayLayer: View {
     private func shotsRow(_ list: [URL]) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
             HStack(spacing: 6) {
-                Text("RECENT SCREENSHOTS · CLICK TO PASTE").font(Brand.label(8)).tracking(0.9).foregroundStyle(Brand.mute)
+                Text(compact ? "SCREENSHOTS · CLICK TO PASTE" : "RECENT SCREENSHOTS · CLICK TO PASTE").font(Brand.label(compact ? 7 : 8)).tracking(0.9).foregroundStyle(Brand.mute)
                     .lineLimit(1).truncationMode(.head)
                 Button { RecapAway.shotsDismissed[session.id] = Date(); tick += 1 } label: {
                     Image(systemName: "xmark").font(.system(size: S(8), weight: .bold))
                 }.buttonStyle(SteerButton()).foregroundStyle(Brand.mute).help("Hide until your next screenshot")
             }
-            HStack(spacing: 8) {
+            HStack(spacing: compact ? 6 : 8) {
                 ForEach(list, id: \.self) { u in shot(u) }
             }
         }
@@ -267,18 +298,18 @@ struct TerminalOverlayLayer: View {
                     if let t = thumbs[u] { Image(nsImage: t).resizable().aspectRatio(contentMode: .fill) }
                     else { Rectangle().fill(Brand.panel2) }
                 }
-                .frame(width: S(92), height: S(58)).clipped()
+                .frame(width: shotW, height: shotH).clipped()
                 .overlay(alignment: .bottomLeading) {
-                    Text(RecentShotsStrip.time(u)).font(.system(size: S(9.5), design: .monospaced)).foregroundStyle(.white)
-                        .padding(.horizontal, 4).padding(.vertical, 1).background(.black.opacity(0.6)).padding(3)
+                    Text(RecentShotsStrip.time(u)).font(.system(size: S(compact ? 7.5 : 9.5), design: .monospaced)).foregroundStyle(.white)
+                        .padding(.horizontal, 4).padding(.vertical, 1).background(.black.opacity(0.6)).padding(compact ? 1 : 3)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 5))
                 .overlay(RoundedRectangle(cornerRadius: 5).stroke(done ? Brand.amber : Brand.line2, lineWidth: done ? 2 : 1))
                 if done {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(Color(hex: 0x1a1200), Brand.amber).padding(3)
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: compact ? 9 : 13)).foregroundStyle(Color(hex: 0x1a1200), Brand.amber).padding(3)
                 }
             }
-            .frame(width: S(92), height: S(58))
+            .frame(width: shotW, height: shotH)
             .contentShape(RoundedRectangle(cornerRadius: 5))
             .shadow(color: .black.opacity(0.5), radius: 8, y: 3)
         }
@@ -295,7 +326,7 @@ struct TerminalOverlayLayer: View {
     }
 
     private func startShots() {
-        guard on, session.kind == .claude else { return }
+        guard live else { return }
         loadShots()
         if shotWatch == nil {
             shotWatch = RecentShots.watch { loadShots(); DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { loadShots() } }
@@ -303,7 +334,7 @@ struct TerminalOverlayLayer: View {
     }
 
     private func loadShots() {
-        guard on, session.kind == .claude else { return }
+        guard live else { return }
         let known = thumbs
         DispatchQueue.global(qos: .userInitiated).async {
             let list = RecentShots.list(limit: 3, within: 3600)

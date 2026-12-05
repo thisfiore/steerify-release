@@ -3,7 +3,8 @@
 # Deploy button and Claude's /steerify ship both run it.
 #   scripts/release.sh             release
 #   scripts/release.sh --dry-run   everything local (version, DMG, notes, public copy), nothing pushed or published
-# Steps: checks → performance check (scripts/perf-check.sh) → version (bumps the patch if this one is already released)
+# Runs in its own clean worktree (../steer-app-release) on the committed main, so sessions' uncommitted edits here never block or leak into a release.
+# Steps: checks → performance check (scripts/perf-check.sh) → views check (scripts/views-check.sh) → version (bumps the patch if this one is already released)
 #        → notes (bundled as "What's new") + changelogs (steerify.dev/releases.html, CHANGELOG.md; scripts/changelog.mjs)
 #        → push private main (site deploys) → DMG (notarized when the Developer ID cert + notary profile exist) + appcast.xml (Sparkle in-app updates)
 #        → public repo sync → GitHub Release with the DMG on the public repo → tag v<version> in both repos.
@@ -14,18 +15,43 @@ DRY=0; [ "$1" = "--dry-run" ] && DRY=1
 say() { print -P "%F{yellow}▸%f $*"; }
 die() { print -P "%F{red}✗%f $*" >&2; exit 1; }
 
+# 0. A clean copy. Sessions work on main in this checkout (flow "main") and leave edits in progress here: they must
+#    neither stop a release nor slip into it. So the release runs in its own worktree (../steer-app-release, kept
+#    between releases for the build cache), on the committed main: what sessions committed ships, the rest waits.
+if [ -z "$STEERIFY_RELEASE_MAIN" ]; then
+  [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "not on main"
+  MAIN=$PWD WT=${STEERIFY_RELEASE_WT:-$PWD/../steer-app-release}
+  LEFT=$(git status --porcelain --untracked-files=no -- . ':!.steerify')
+  [ -n "$LEFT" ] && say "not in this release (uncommitted, other sessions' work in progress):\n$LEFT"
+  if [ -d "$WT/.git" ] || [ -f "$WT/.git" ]; then git -C "$WT" checkout -q --detach --force main && git -C "$WT" clean -fdq
+  else git worktree add -q --detach "$WT" main || die "could not make the release worktree $WT"; fi
+  say "releasing from $WT ($(git -C "$WT" rev-parse --short HEAD))"
+  STEERIFY_RELEASE_MAIN=$MAIN STEERIFY_RELEASE_BOARD=$MAIN/.steerify "$WT/scripts/release.sh" "$@" || exit $?
+  # Bring this checkout up to the release commits (VERSION, changelog); never touches files sessions are editing.
+  git pull -q --ff-only origin main 2>/dev/null || say "this checkout is behind origin/main: git pull --rebase when your sessions are done"
+  exit 0
+fi
+
 # 1. Checks: the DMG must be exactly a pushed commit of main.
 command -v gh >/dev/null || die "gh not installed (brew install gh)"
 gh auth status >/dev/null 2>&1 || die "gh not logged in (gh auth login)"
-[ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "not on main"
 DIRTY=$(git status --porcelain --untracked-files=no -- . ':!.steerify')
-if [ -n "$DIRTY" ]; then [ $DRY = 1 ] && say "(dry run) would stop: uncommitted changes outside .steerify" || die "uncommitted changes outside .steerify — commit or stash them first:\n$DIRTY"; fi
-git pull -q --rebase --autostash origin main
+[ -z "$DIRTY" ] || die "the release copy is not clean:\n$DIRTY"
+git fetch -q origin main && git rebase -q origin/main || die "main does not rebase on origin/main: resolve it in $STEERIFY_RELEASE_MAIN first"
 
 # 1b. Performance check: the key areas (scroll each tab, switch project) against scripts/perf-budgets.json.
 #     A release never makes the app slower. STEERIFY_SKIP_PERF=1 skips it (say why in the release notes).
 if [ "$STEERIFY_SKIP_PERF" = 1 ]; then say "%F{red}performance check SKIPPED (STEERIFY_SKIP_PERF=1)%f"
-else scripts/perf-check.sh || die "performance check failed: an area got slower; fix it before releasing (budgets: scripts/perf-budgets.json)"; fi
+else PERF=0; scripts/perf-check.sh || PERF=$?
+  # Keep the result in the board's history (main checkout), pass or fail, and the release copy clean.
+  tail -1 .steerify/perf.jsonl >> "$STEERIFY_RELEASE_MAIN/.steerify/perf.jsonl"; git checkout -q -- .steerify/perf.jsonl
+  [ $PERF = 0 ] || die "performance check failed: an area got slower; fix it before releasing (budgets: scripts/perf-budgets.json)"; fi
+
+# 1c. Views check: every main view opened and used (scroll, search, jumps, filters); a stuck or crashed view stops the release.
+#     STEERIFY_SKIP_VIEWS=1 skips it (say why in the release notes).
+if [ "$STEERIFY_SKIP_VIEWS" = 1 ]; then say "%F{red}views check SKIPPED (STEERIFY_SKIP_VIEWS=1)%f"
+elif [ "$STEERIFY_SKIP_PERF" = 1 ]; then scripts/views-check.sh || die "views check failed: a view gets stuck or crashes; fix it before releasing"
+else scripts/views-check.sh --no-build || die "views check failed: a view gets stuck or crashes; fix it before releasing"; fi   # perf-check just built it
 
 # 2. Version: VERSION, bumped once if that release already exists.
 VERSION=$(tr -d ' \n' < VERSION)
@@ -53,7 +79,18 @@ else
 fi
 
 # 3b. Private main pushed (steerify.dev deploys from it, with the new "What's new" entry).
-[ $DRY = 1 ] && say "would push private main" || git push -q origin main
+#     The checks take ~20 min and sessions keep pushing meanwhile (iPhone, board syncs): if main moved, the release
+#     commits go on top of it, unless what came in changes the Mac app (then the checks no longer cover the build).
+if [ $DRY = 0 ]; then
+  git fetch -q origin main
+  if ! git merge-base --is-ancestor origin/main HEAD; then
+    MACAPP=$(git diff --name-only HEAD...origin/main -- Sources Package.swift Package.resolved scripts/bundle.sh skills/steerify fonts art/guide demo/tiny-todo)
+    [ -z "$MACAPP" ] || die "main got Mac app changes during the checks ($(echo $MACAPP | tr '\n' ' ')): run the release again"
+    say "main moved during the checks (no Mac app changes): release commits go on top"
+    git rebase -q origin/main || { git rebase --abort; die "the release commits do not rebase on origin/main"; }
+  fi
+fi
+[ $DRY = 1 ] && say "would push private main" || git push -q origin HEAD:main
 SHA=$(git rev-parse --short HEAD)
 
 # 4. DMG.

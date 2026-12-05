@@ -1,7 +1,8 @@
 import SwiftUI
 
 // Notifications as a small card at the bottom left of the board (choice toast-look, pick B): a pixel scene for its
-// kind, a verb in the pixel face and ≤ 4 words, → to the item. The full message stays on hover.
+// kind, a verb in the pixel face and up to 2 lines of words, → to the item. The full message stays on hover.
+// The card is tinted with its kind's colour (request r261203-191732: plain dark cards went unnoticed).
 // UX pattern "Done → toast with a jump" (design/design.json).
 
 struct ToastLook: Equatable {
@@ -70,9 +71,10 @@ struct ToastLook: Equatable {
         }
         func short(_ s: [String]) -> String? {
             guard !s.isEmpty else { return nil }
-            return s.prefix(4).joined(separator: " ") + (s.count > 4 ? "…" : "")
+            return s.prefix(14).joined(separator: " ") + (s.count > 14 ? "…" : "")
         }
-        let subject = quoted.map { short($0.split(separator: " ").map(String.init)) ?? $0 } ?? short(rest)
+        let subject = (quoted.map { short($0.split(separator: " ").map(String.init)) ?? $0 } ?? short(rest))
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
         return ToastLook(kind: kind, verb: verb, subject: subject)
     }
 }
@@ -123,7 +125,9 @@ struct ToastCard: View {
                     }
                 }
                 if let s = look.subject {
-                    Text(s).font(.system(size: S(14), weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    Text(s).font(.system(size: S(14), weight: .semibold)).foregroundStyle(.white)
+                        .lineLimit(2).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: S(340), alignment: .leading)
                 }
             }
             if let undo = toast.undo {
@@ -136,8 +140,14 @@ struct ToastCard: View {
             }
         }
         .padding(.leading, S(10)).padding(.trailing, S(12)).padding(.vertical, S(10))
-        .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(hover ? look.color.opacity(0.6) : Brand.line2))
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 14).fill(Brand.panel)
+                RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [look.color.opacity(0.34), look.color.opacity(0.16)],
+                                                                       startPoint: .leading, endPoint: .trailing))
+            }
+        )
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(look.color.opacity(hover ? 0.9 : 0.55), lineWidth: 1.5))
         .overlay(alignment: .topTrailing) {
             if hover {
                 Button { model.toast = nil } label: { Image(systemName: "xmark").font(.system(size: S(8), weight: .bold)) }

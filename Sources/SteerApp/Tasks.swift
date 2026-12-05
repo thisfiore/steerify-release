@@ -153,7 +153,11 @@ enum TaskStore {
         return (o["tasks"] as? [[String: Any]] ?? [], o["runs"] as? [[String: Any]] ?? [])
     }
 
+    /// Parsed once per change of tasks.json (the Tasks badge and cards ask on every redraw).
     static func load(_ dir: String) -> (tasks: [BoardTask], runs: [TaskRun]) {
+        FileCache.get((dir as NSString).appendingPathComponent(fileName), "tasks") { parse(dir) }
+    }
+    private static func parse(_ dir: String) -> (tasks: [BoardTask], runs: [TaskRun]) {
         let r = raw(dir)
         let tasks = r.tasks.map { t in
             BoardTask(id: s(t["id"]), title: s(t["title"]), brief: s(t["brief"]), outcome: s(t["outcome"]),
@@ -191,7 +195,7 @@ enum TaskStore {
     static let isoPlain: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f }()
     static func now() -> String { iso.string(from: Date()) }
     static func string(_ d: Date) -> String { iso.string(from: d) }
-    static func date(_ s: String?) -> Date? { s.flatMap { iso.date(from: $0) ?? isoPlain.date(from: $0) } }
+    static func date(_ s: String?) -> Date? { ISODates.parse(s) }
 
     static func runId(_ task: String) -> String {
         let f = DateFormatter(); f.dateFormat = "yyMMdd-HHmmss"; f.locale = Locale(identifier: "en_US_POSIX")

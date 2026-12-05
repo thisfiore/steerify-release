@@ -459,8 +459,9 @@ enum ShotCheck {
     }
 
     /// The rules that need no model (also run by the MCP `deliver`, so Claude hears about them first).
+    /// `runs`: tests that carry a test run (`result`): they need no picture.
     /// `focused`: pictures that come with a `focus` crop (a whole window is fine then: the list shows the crop).
-    static func basic(dir: String, shots: [String], tests: [(label: String, img: String?)], focused: Set<String> = []) -> [ShotIssue] {
+    static func basic(dir: String, shots: [String], tests: [(label: String, img: String?)], focused: Set<String> = [], runs: Set<Int> = []) -> [ShotIssue] {
         var out: [ShotIssue] = []
         var seen: [Int: String] = [:]             // content hash → first user ("test 2" / "screenshot 1")
         func look(_ img: String, test: Int?, name: String) {
@@ -479,7 +480,7 @@ enum ShotCheck {
         }
         var looked = Set<String>()
         for (i, t) in tests.enumerated() {
-            guard let img = t.img, !img.isEmpty else { out.append(ShotIssue(img: nil, test: i, problem: "no picture", ai: false)); continue }
+            guard let img = t.img, !img.isEmpty else { if !runs.contains(i) { out.append(ShotIssue(img: nil, test: i, problem: "no picture", ai: false)) }; continue }
             looked.insert(img)
             look(img, test: i, name: "test \(i + 1)")
         }
@@ -499,7 +500,8 @@ enum ShotCheck {
     /// Basic rules + (with Apple Intelligence) "does the picture show what the test says to check?".
     static func check(_ item: ShipItem, dir: String) async -> [ShotIssue] {
         let tests = item.tests.map { (label: $0.label, img: $0.img) }
-        var out = await Task.detached(priority: .utility) { basic(dir: dir, shots: item.shots.map(\.img), tests: tests, focused: Set(item.focus.keys)) }.value
+        let runs = Set(item.tests.indices.filter { item.tests[$0].run != nil })
+        var out = await Task.detached(priority: .utility) { basic(dir: dir, shots: item.shots.map(\.img), tests: tests, focused: Set(item.focus.keys), runs: runs) }.value
         guard LocalAI.ready else { return out }
         let bad = Set(out.compactMap(\.img))
         for (i, t) in item.tests.enumerated() {

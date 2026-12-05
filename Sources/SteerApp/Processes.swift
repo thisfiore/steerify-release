@@ -76,17 +76,88 @@ final class ProcessHub: ObservableObject {
     }
 }
 
-/// The PROCESSES block at the bottom of the sessions column.
+/// The PROCESSES block at the bottom of the sessions column. Folds to one line (header + a dot per process) with the
+/// chevron, remembered across launches; `compact` (the terminal drawer is open) shows one line of chips instead of the
+/// two-line rows, so the terminal keeps the room (request r261204-181207).
 struct ProcessesSection: View {
     @ObservedObject var hub = ProcessHub.shared
     let project: Project
+    var compact = false
+    @AppStorage("processesFolded", store: Prefs.store) private var folded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Rectangle().fill(Brand.line).frame(height: 1).padding(.bottom, 4)
-            Text("PROCESSES").font(Brand.label(9)).tracking(0.8).foregroundStyle(Brand.mute)
-            ForEach(project.processes) { spec in ProcessRow(spec: spec, project: project) }
+            if folded {
+                header
+            } else if compact {
+                HStack(spacing: 6) {
+                    header.fixedSize()
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) { ForEach(project.processes) { spec in ProcessChip(spec: spec, project: project) } }
+                    }
+                }
+            } else {
+                header
+                ForEach(project.processes) { spec in ProcessRow(spec: spec, project: project) }
+            }
         }
+    }
+
+    /// "› PROCESSES ●●○": tap folds / unfolds the block.
+    private var header: some View {
+        Button { withAnimation(.easeOut(duration: 0.15)) { folded.toggle() } } label: {
+            HStack(spacing: 5) {
+                Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: S(7), weight: .bold))
+                Text("PROCESSES").font(Brand.label(9)).tracking(0.8)
+                if folded {
+                    HStack(spacing: 3) { ForEach(project.processes) { spec in ProcessStateDot(spec: spec, project: project) } }
+                }
+            }
+            .foregroundStyle(Brand.mute).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(folded ? "Show the processes" : "Fold the processes")
+    }
+}
+
+/// One process as a small chip (dot + name), for the compact line: tap shows its logs, or starts it when it never ran.
+struct ProcessChip: View {
+    @ObservedObject var hub = ProcessHub.shared
+    let spec: ProcessSpec
+    let project: Project
+    @State private var hover = false
+
+    var body: some View {
+        let shell = hub.shell(project, spec.name)
+        let selected = hub.shown[project.id] == spec.name
+        HStack(spacing: 4) {
+            ProcessStateDot(spec: spec, project: project)
+            Text(spec.name).font(.system(size: S(10.5), weight: .medium)).lineLimit(1)
+            if shell == nil { Image(systemName: "play.fill").font(.system(size: S(7))).foregroundStyle(Brand.mute) }
+        }
+        .padding(.horizontal, 7).padding(.vertical, 2)
+        .background(Capsule().fill(selected ? Color(nsColor: Theme.terminalBg) : hover ? Color.white.opacity(0.06) : Color.white.opacity(0.03)))
+        .overlay(Capsule().strokeBorder(selected ? Brand.line : .clear, lineWidth: 1))
+        .foregroundStyle(selected ? Brand.cream : Brand.cream.opacity(0.8))
+        .contentShape(Capsule())
+        .onHover { hover = $0 }
+        .onTapGesture {
+            if shell == nil { hub.start(spec, in: project) }
+            hub.shown[project.id] = spec.name
+        }
+        .help(shell == nil ? "\(spec.command) · not started: click to start" : "\(spec.command) · show its logs")
+    }
+}
+
+/// The state dot of a process, whether or not it was ever started.
+struct ProcessStateDot: View {
+    @ObservedObject var hub = ProcessHub.shared
+    let spec: ProcessSpec
+    let project: Project
+    var body: some View {
+        if let shell = hub.shell(project, spec.name) { ProcessDot(session: shell, exit: hub.exitCode(project, spec.name)) }
+        else { Circle().strokeBorder(Brand.mute, lineWidth: 1).frame(width: 7, height: 7) }
     }
 }
 
