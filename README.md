@@ -62,7 +62,7 @@ And this is the real app, on the demo project that comes with it:
   </tr>
   <tr>
     <td width="50%"><img src="site/assets/shots/demo/web/roadmap.jpg" alt="Roadmap"><br><b>Roadmap.</b> Chapters, feature chips, pictures on each item, a Start on every line. Star up to 3 chapters to keep them in focus.</td>
-    <td width="50%"><img src="site/assets/shots/demo/web/requirements.jpg" alt="Requirements"><br><b>Requirements.</b> Claude proposes them. You confirm, edit or park each line.</td>
+    <td width="50%"><img src="site/assets/shots/demo/web/choices.jpg" alt="Choices"><br><b>Choices.</b> Each option as a picture, with its pros and cons. Save your pick, ask for more options, or share a link for a second opinion.</td>
   </tr>
   <tr>
     <td width="50%"><img src="site/assets/shots/demo/web/tasks.jpg" alt="Tasks"><br><b>Tasks.</b> Work that isn't code (a tutorial, a weekly report), once or on a schedule. Every run ends with a result you OK or send back.</td>

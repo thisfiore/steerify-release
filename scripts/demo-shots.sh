@@ -25,6 +25,12 @@ export STEERIFY_SHOTS_DIR=$TMP/shots
 # Sessions show their terminal: a git repo and a throwaway home keep your paths out of the picture.
 git -C ${BOARD:h} init -q && git -C ${BOARD:h} -c user.name=demo -c user.email=demo@example.com commit -qam demo --allow-empty >/dev/null 2>&1
 mkdir -p $TMP/home
+# Settings of its own, with the first-run guide already done: the pixel mate and "first time" cards stay out of the shots.
+export STEERIFY_PREFS_SUITE=com.frenkfiore.steerify.demoshots
+defaults delete $STEERIFY_PREFS_SUITE >/dev/null 2>&1 || true
+defaults write $STEERIFY_PREFS_SUITE onbStep -string done
+defaults write $STEERIFY_PREFS_SUITE onbSeen -array choice test gallery
+defaults write $STEERIFY_PREFS_SUITE sessionLayout -string list   # the session column, as the captions say (a dry session's terminal is empty)
 
 # name | app arguments (the key screens of the product)
 if [ $DEMO = tiny-todo ]; then
@@ -34,7 +40,6 @@ SHOTS=(
   "test-preview|--tab test --preview test:first-version"
   "choices|--tab choice"
   "choice-making|--tab choice --preview choice:due-dates"
-  "requirements|--tab req"
   "roadmap|--tab road"
   "release|--tab release"
   "new-request|--tab test --request Filter: show only what is left"
@@ -55,7 +60,6 @@ SHOTS=(
   "test-phone|--tab test --preview test:shopping-list"
   "choices|--tab choice"
   "choice-making|--tab choice --preview choice:hero-size"
-  "requirements|--tab req"
   "roadmap|--tab road"
   "tasks|--tab task"
   "sessions|--tab ready --flow-demo test:recipe-page,choice:hero-size,road:shopping-list-from-a-recipe;working,waiting,idle"
