@@ -487,12 +487,14 @@ struct TasksScreen: View {
                     }
                     .padding(12)
                 }
+                .toastRoom()
                 .frame(width: wide && open != nil ? S(460) : g.size.width).clipped()
                 if wide, let r = open {
                     Rectangle().fill(Brand.line).frame(width: 1)
                     ScrollView {
                         TaskReportPanel(board: board, run: r, task: byId[r.task], inline: false) { closed = true }
                     }
+                    .toastRoom()
                     .frame(maxWidth: .infinity)
                 }
             }

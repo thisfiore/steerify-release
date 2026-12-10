@@ -148,6 +148,8 @@ extension AppModel {
         branchGuardTestHook()     // BranchGuard.swift
         answerSendTestHook()      // Answers.swift
         shareReviewTestHook()     // Review.swift
+        shareTestTestHook()       // ShareTest.swift
+        deckTestHook()            // Decks.swift
         startAnswersLiveCheck()   // Answers.swift: replies set to Send when live go out once the fix is live
     }
 

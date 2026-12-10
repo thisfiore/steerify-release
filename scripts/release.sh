@@ -45,7 +45,7 @@ if [ "$STEERIFY_SKIP_PERF" = 1 ]; then say "%F{red}performance check SKIPPED (ST
 else PERF=0; scripts/perf-check.sh || PERF=$?
   # Keep the result in the board's history (main checkout), pass or fail, and the release copy clean.
   tail -1 .steerify/perf.jsonl >> "$STEERIFY_RELEASE_MAIN/.steerify/perf.jsonl"; git checkout -q -- .steerify/perf.jsonl
-  [ $PERF = 0 ] || die "performance check failed: an area got slower; fix it before releasing (budgets: scripts/perf-budgets.json)"; fi
+  [ $PERF = 0 ] || die "performance check failed (see above: slower than its budget, or the Mac was too busy to time it)"; fi
 
 # 1c. Views check: every main view opened and used (scroll, search, jumps, filters); a stuck or crashed view stops the release.
 #     STEERIFY_SKIP_VIEWS=1 skips it (say why in the release notes).
@@ -126,7 +126,11 @@ say "appcast: build $BUILDNO"
 if xcrun stapler validate -q $DMG >/dev/null 2>&1; then PRE=(); say "notarized"
 else PRE=(--prerelease); say "not notarized → pre-release (testers: Privacy & Security → Open Anyway)"; fi
 
-# 5. Notes (written in step 4b).
+# 5. Notes (written in step 4b). A skipped check says why (STEERIFY_SKIP_REASON), on GitHub only, not in the app.
+if [ "$STEERIFY_SKIP_PERF" = 1 ] || [ "$STEERIFY_SKIP_VIEWS" = 1 ]; then
+  SKIPPED=$( { [ "$STEERIFY_SKIP_PERF" = 1 ] && echo -n "speed check"; [ "$STEERIFY_SKIP_PERF$STEERIFY_SKIP_VIEWS" = 11 ] && echo -n " and "; [ "$STEERIFY_SKIP_VIEWS" = 1 ] && echo -n "views check"; true; } )
+  printf '\n> Released with the %s skipped%s.\n' "$SKIPPED" "${STEERIFY_SKIP_REASON:+: $STEERIFY_SKIP_REASON}" >> $NOTES
+fi
 if [ ${#PRE} -gt 0 ]; then
   printf '\n> Not notarized yet: after the first try to open it, go to System Settings → Privacy & Security → Open Anyway.\n' >> $NOTES
 fi

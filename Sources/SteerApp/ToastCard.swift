@@ -5,6 +5,12 @@ import SwiftUI
 // The card is tinted with its kind's colour (request r261203-191732: plain dark cards went unnoticed).
 // UX pattern "Done → toast with a jump" (design/design.json).
 
+extension View {
+    /// Room under a page's last card so a toast (bottom left, ~2 lines tall) never covers its buttons: you can always
+    /// scroll the last CTA above it (request r261210-111954). Only on the board pages' main vertical scroll.
+    func toastRoom() -> some View { contentMargins(.bottom, S(96) + Brand.canvasGap + 16, for: .scrollContent) }
+}
+
 struct ToastLook: Equatable {
     enum Kind { case delivered, shipped, chosen, approved, problem, info }
     let kind: Kind
@@ -131,7 +137,7 @@ struct ToastCard: View {
                 }
             }
             if let undo = toast.undo {
-                Button("Undo") { undo(); model.toast = nil }
+                Button(toast.undoLabel) { undo(); model.toast = nil }
                     .buttonStyle(SteerButton()).font(.system(size: S(12), weight: .semibold)).foregroundStyle(Brand.amber)
             }
             if canOpen {

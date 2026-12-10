@@ -73,8 +73,10 @@ struct ClaudeButton: View {
         Button(action: action) {
             HStack(spacing: large ? 8 : 6) {
                 ClaudeSpark(size: S(large ? 13.5 : 11.5), color: prominent ? .white : Brand.claude)
+                if !title.isEmpty {   // no title = the spark alone (a bar with no room left)
                 Text(title.uppercased()).font(.system(size: S(large ? 13 : 10.5), weight: .heavy, design: .monospaced)).tracking(large ? 1.1 : 0.7)
                     .lineLimit(1)
+                }
             }
             .frame(maxWidth: large ? .infinity : nil)
             .foregroundStyle(prominent ? Color.white : Brand.claude)
@@ -128,10 +130,12 @@ private struct PixelCTAStyle: ButtonStyle {
             HStack(spacing: small ? 6 : 10) {
                 if fullWidth { Spacer(minLength: 0) }
                 PixelIcon(name: icon, size: S(small ? 9 : (icon == "play" ? 13 : 16)))
+                if !title.isEmpty || subtitle != nil {   // no title = the icon alone
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title.uppercased()).font(.system(size: S(small ? 11 : 14), weight: .black, design: .monospaced)).tracking(small ? 0.8 : 1.2)
                         .lineLimit(1).minimumScaleFactor(0.8)
                     if let subtitle { Text(subtitle).font(.system(size: S(10.5), weight: .semibold, design: .monospaced)).opacity(0.7).lineLimit(1) }
+                }
                 }
                 if let shortcut {
                     Text(shortcut).font(.system(size: S(small ? 10 : 11.5), weight: .bold, design: .monospaced)).opacity(0.5)
@@ -203,5 +207,44 @@ struct PixelBox: Shape {
         p.addLine(to: CGPoint(x: r.minX + s, y: r.minY + 2 * s)); p.addLine(to: CGPoint(x: r.minX + s, y: r.minY + s))
         p.addLine(to: CGPoint(x: r.minX + 2 * s, y: r.minY + s)); p.closeSubpath()
         return p
+    }
+}
+
+/// A pixel-font tag on a filled pill: the TERMINAL label of the open terminal and the WHERE IT IS label under it
+/// share it, so the two rows read as one header (request r261209-133401).
+struct HeaderPill: View {
+    let text: String
+    let systemImage: String
+    let color: Color
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: systemImage).font(.system(size: S(9), weight: .bold))
+            Text(text).font(Brand.label(8)).tracking(0.8)
+        }
+        .foregroundStyle(Color(hex: 0x0b0c0f))
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .background(RoundedRectangle(cornerRadius: 4).fill(color)).fixedSize()
+    }
+}
+
+/// A close ✕ that is easy to see and hit: a round tile that lights up on hover.
+struct CloseTile: View {
+    var size: CGFloat = 22
+    var help: String
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: S(size * 0.45), weight: .bold))
+                .foregroundStyle(hover ? Color(hex: 0x0b0c0f) : Brand.cream)
+                .frame(width: S(size), height: S(size))
+                .background(Circle().fill(hover ? Brand.cream : Brand.cream.opacity(0.14)))
+                .overlay(Circle().stroke(Brand.cream.opacity(hover ? 0 : 0.35), lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain).pointerStyle(.link)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: hover)
+        .help(help)
     }
 }

@@ -33,6 +33,8 @@ struct RequestSheet: View {
     @State private var capturing = false
     @State private var clipboardHasImage = false
     @State private var recent: [BoardRequest] = []    // read once per project, not on every keystroke
+    /// What the word triage reads, once per project: re-parsing requests.json (250 KB) on every key made each one ~30 ms.
+    @State private var triageInput: (chapters: [TriageChapter], lessons: [TriageLessons.Lesson], project: String)?
     @State private var guess: ProjectGuess?           // ProjectGuess.swift: which project the text is about (menu bar, ⌃⌥N)
     @State private var handPicked = false             // you clicked a project: no more guessing
     @State private var guessing: Task<Void, Never>?
@@ -413,7 +415,7 @@ struct RequestSheet: View {
         if let k = model.requestKindSeed { kindSet = k; model.requestKindSeed = nil }
         grabFocus()
         lookContext()
-        recent = Array(RequestLog.load(project.boardDir).prefix(5))
+        recent = Array(RequestLog.cached(project.boardDir).prefix(5))
         let pb = NSPasteboard.general
         clipboardHasImage = pb.string(forType: .string) == nil && [.png, .tiff].contains(where: { pb.data(forType: $0) != nil })
         retriage()
@@ -488,7 +490,7 @@ struct RequestSheet: View {
     /// Another project picked: keep the text and pictures, redo context, chapter and kind for it.
     private func projectChanged() {
         lookContext(); chapterSet = nil
-        recent = Array(RequestLog.load(project.boardDir).prefix(5))
+        recent = Array(RequestLog.cached(project.boardDir).prefix(5))
         retriage()
         focused = true
     }
@@ -521,9 +523,11 @@ struct RequestSheet: View {
     }
 
     private func retriage() {
-        let chs = board.triageChapters
+        if triageInput?.project != project.id {
+            triageInput = (board.triageChapters, TriageLessons.load(project.boardDir), project.id)
+        }
+        let chs = triageInput!.chapters, lessons = triageInput!.lessons
         let ctx = model.chapter(of: context, in: project)
-        let lessons = TriageLessons.load(project.boardDir)
         let asked = LongText.start(self.asked)
         let words = RequestTriage.classify(asked, chapters: chs, context: ctx, lessons: lessons)
         triage = words

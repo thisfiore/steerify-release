@@ -117,8 +117,10 @@ Early builds are not notarized by Apple yet: the first time, open the app from S
 ## Build from source
 
 ```sh
-scripts/bundle.sh          # → build/Steerify.app
-open build/Steerify.app
+scripts/bundle.sh                         # → build/Steerify Dev.app (build/Steerify.app links to it)
+STEERIFY_APP_OUT=build/test scripts/bundle.sh   # → build/test/Steerify Test.app (test builds: own name and id)
+scripts/bundle.sh --dmg                   # → build/release/Steerify.app (only releases are plain "Steerify")
+open "build/Steerify Dev.app"
 ```
 
 The landing page ([steerify.dev](https://steerify.dev)) is in `site/`. The pictures in this README are rendered from it with `node scripts/readme-art.mjs`.

@@ -11,7 +11,7 @@ KEEP=${KEEP:A}
 n=0
 # By name (…Steer….app) and by identity (any com.frenkfiore.steerify* copy, e.g. a "Prof.app" made with cp -R).
 { $LS -dump 2>/dev/null | sed -nE 's/^path: +(.*\/[^/]*Steer[^/]*\.app) \(0x[0-9a-f]+\)$/\1/p'
-  $LS -dump 2>/dev/null | awk '/^path:/{sub(/^path: +/,""); sub(/ \(0x[0-9a-f]+\)$/,""); p=$0} /^identifier: +com\.frenkfiore\.steerify(\.dev)?$/{if (p ~ /\.app$/) print p; p=""}'
+  $LS -dump 2>/dev/null | awk '/^path:/{sub(/^path: +/,""); sub(/ \(0x[0-9a-f]+\)$/,""); p=$0} /^identifier: +com\.frenkfiore\.steerify(\.dev2?|\.test)?$/{if (p ~ /\.app$/) print p; p=""}'
 } | sort -u | while read -r p; do
   [[ $p == $KEEP || $p == *iphonesimulator* || $p == */Updater.app ]] && continue
   $LS -u "$p" 2>/dev/null; n=$((n+1)); echo "forgot  $p"

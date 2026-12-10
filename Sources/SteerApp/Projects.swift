@@ -296,6 +296,10 @@ enum BoardTemplate {
     if (!areas.includes(item.area)) { console.error(`area must be one of: ${areas.join('|')}`); process.exit(1); }
     const next = { status: 'local', tested: [], howTo: [], links: [], issues: [], repos: [], ...prev, ...item, id, updated: now, added: prev?.added || now };
     const keep = item.keepVerdict && prev;
+    // A new version says why (note = the user's note, bug = found after delivering, scope = more added, live = released).
+    const WHY = ['note', 'bug', 'scope', 'live'];
+    if (prev && !keep && !WHY.includes(item.why)) { console.error(`v${(prev.version || 1) + 1} of "${id}" needs why: ${WHY.join(' | ')}`); process.exit(1); }
+    if (!prev) delete next.why;
     delete next.keepVerdict;
     next.version = keep ? prev.version : (prev?.version || 0) + 1;
     data.items = [next, ...data.items.filter((x) => x.id !== id)];

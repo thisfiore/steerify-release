@@ -102,13 +102,15 @@ struct SessionRenameField: View {
     @EnvironmentObject var model: AppModel
     let session: TerminalSession
     @Binding var editing: Bool
+    /// Text size: the session row's by default, the card's own in the Gallery.
+    var size: CGFloat = 12
     @State private var text = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         TextField("Session name", text: $text)
             .textFieldStyle(.plain)
-            .font(.system(size: S(12), weight: .semibold))
+            .font(.system(size: S(size), weight: .semibold))
             .foregroundStyle(Color.white)
             .padding(.horizontal, 5).padding(.vertical, 3)
             .background(RoundedRectangle(cornerRadius: 5).fill(Color.black.opacity(0.35)))
@@ -122,7 +124,31 @@ struct SessionRenameField: View {
     }
 }
 
-// MARK: - Test hook: `--label-demo "<n>=<name>,pin:<n>,close"` (background instances, after --flow-demo)
+/// Right-click on a session, in the list and on the Gallery cards (request r261208-185616): rename and pin (kept for
+/// the conversation, shared with the iPhone), then close.
+struct SessionLabelMenu: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject var session: TerminalSession
+    @Binding var renaming: Bool
+    let close: () -> Void
+
+    var body: some View {
+        if session.kind == .claude, session.claudeId != nil {
+            Button("Rename…") { renaming = true }
+            if session.customName != nil { Button("Use Steerify's name") { model.renameSession(session, to: nil) } }
+            Button(session.pinned ? "Unpin" : "Pin to top") { model.setPinned(session, !session.pinned) }
+            Divider()
+        }
+        Button("Close session") { close() }
+    }
+}
+
+extension Notification.Name {
+    /// Test hook (`--label-demo edit:<n>`): open the rename field of the session with this id.
+    static let steerifyRenameSession = Notification.Name("SteerifyRenameSession")
+}
+
+// MARK: - Test hook: `--label-demo "<n>=<name>,pin:<n>,edit:<n>,close"` (background instances, after --flow-demo)
 // Renames / pins the n-th session (1-based, in opening order) with the same code as the menu, then logs the order,
 // the saved file and the rows the iPhone gets.
 enum SessionLabelsDemo {
@@ -142,6 +168,10 @@ enum SessionLabelsDemo {
                 FileHandle.standardError.write("[labels] close done: \(t(m.wrappedSessions(of: p.id)))\n".data(using: .utf8)!)
                 m.closeWrapped(projectId: p.id)
                 FileHandle.standardError.write("[labels] left open: \(t(m.sessions(of: p.id)))\n".data(using: .utf8)!)
+            }
+            // edit:<n> opens the rename field on that session's card or row, as Rename… in its menu does.
+            else if part.hasPrefix("edit:"), let n = Int(part.dropFirst(5)), n >= 1, n <= list.count {
+                NotificationCenter.default.post(name: .steerifyRenameSession, object: list[n - 1].id)
             }
             else if let eq = part.firstIndex(of: "="), let n = Int(part[..<eq]), n >= 1, n <= list.count { m.renameSession(list[n - 1], to: String(part[part.index(after: eq)...])) }
         }

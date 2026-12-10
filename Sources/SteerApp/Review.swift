@@ -15,7 +15,28 @@ struct ReviewAnswer: Identifiable, Hashable {
     let pick: String      // option id, "" = only a note
     let note: String
     let at: String
+    /// A shared test (key "test:<id>"): per test (index in the card's tests, as text) works / not right + note.
+    var marks: [String: ReviewMark] = [:]
+    /// The card version the teammate tested (shared tests).
+    var v: Int = 1
+
+    static func parse(_ a: [String: Any]) -> ReviewAnswer? {
+        guard let id = a["id"] as? String, let name = a["name"] as? String else { return nil }
+        var marks: [String: ReviewMark] = [:]
+        for (k, m) in a["marks"] as? [String: Any] ?? [:] {
+            if let m = m as? [String: Any], let ok = m["ok"] as? Bool { marks[k] = ReviewMark(ok: ok, note: m["note"] as? String ?? "") }
+        }
+        return ReviewAnswer(id: id, name: name, pick: a["pick"] as? String ?? "", note: a["note"] as? String ?? "", at: a["at"] as? String ?? "",
+                            marks: marks, v: a["v"] as? Int ?? 1)
+    }
+    var json: [String: Any] {
+        var o: [String: Any] = ["id": id, "name": name, "pick": pick, "note": note, "at": at]
+        if !marks.isEmpty { o["marks"] = marks.mapValues { ["ok": $0.ok, "note": $0.note] }; o["v"] = v }
+        return o
+    }
 }
+
+struct ReviewMark: Hashable { let ok: Bool; let note: String }
 
 struct ChoiceShare: Hashable {
     let id: String
@@ -26,6 +47,8 @@ struct ChoiceShare: Hashable {
     var rev: Int
     var answers: [ReviewAnswer]
     var seen: Int          // answers you have looked at (the card says "N new")
+    /// A shared test: the card version on the link (a re-delivery sends the new one to the same link).
+    var version: Int = 1
 }
 
 @MainActor
@@ -47,12 +70,9 @@ final class ChoiceReviews: ObservableObject {
         if let d = FileManager.default.contents(atPath: f), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
             for (k, v) in o {
                 guard let s = v as? [String: Any], let id = s["id"] as? String, let sec = s["secret"] as? String, let url = s["url"] as? String else { continue }
-                let answers = (s["answers"] as? [[String: Any]] ?? []).compactMap { a -> ReviewAnswer? in
-                    guard let id = a["id"] as? String, let name = a["name"] as? String else { return nil }
-                    return ReviewAnswer(id: id, name: name, pick: a["pick"] as? String ?? "", note: a["note"] as? String ?? "", at: a["at"] as? String ?? "")
-                }
+                let answers = (s["answers"] as? [[String: Any]] ?? []).compactMap(ReviewAnswer.parse)
                 out[k] = ChoiceShare(id: id, secret: sec, url: url, at: s["at"] as? String ?? "", open: s["open"] as? Bool ?? true,
-                                     rev: s["rev"] as? Int ?? 1, answers: answers, seen: s["seen"] as? Int ?? 0)
+                                     rev: s["rev"] as? Int ?? 1, answers: answers, seen: s["seen"] as? Int ?? 0, version: s["version"] as? Int ?? 1)
             }
         }
         cache[dir] = (m, out)
@@ -65,8 +85,10 @@ final class ChoiceReviews: ObservableObject {
         let f = Self.file(dir)
         var o = (FileManager.default.contents(atPath: f).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
         if let s {
-            o[choice] = ["id": s.id, "secret": s.secret, "url": s.url, "at": s.at, "open": s.open, "rev": s.rev, "seen": s.seen,
-                         "answers": s.answers.map { ["id": $0.id, "name": $0.name, "pick": $0.pick, "note": $0.note, "at": $0.at] }]
+            var e: [String: Any] = ["id": s.id, "secret": s.secret, "url": s.url, "at": s.at, "open": s.open, "rev": s.rev, "seen": s.seen,
+                                    "answers": s.answers.map(\.json)]
+            if choice.hasPrefix("test:") { e["version"] = s.version }
+            o[choice] = e
         } else { o[choice] = nil }
         if let d = try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys]) { try? d.write(to: URL(fileURLWithPath: f), options: .atomic) }
         cache[dir] = nil
@@ -180,7 +202,7 @@ extension AppModel {
     /// Fetch the answers of every open share (on the relay's "pull", when the app comes forward, every 10 min).
     func syncReviews(force: Bool = false, done: (() -> Void)? = nil) {
         let R = ChoiceReviews.shared
-        guard !R.syncing, AppModel.mayWriteBoards || CommandLine.arguments.contains("--share-review") else { done?(); return }
+        guard !R.syncing, AppModel.mayWriteBoards || CommandLine.arguments.contains("--share-review") || CommandLine.arguments.contains("--share-test") else { done?(); return }
         let due = projects.filter { p in force || (R.lastSync[p.id].map { Date().timeIntervalSince($0) > 60 } ?? true) }
             .map { p in (p, R.shares(p.boardDir).filter { $0.value.open }) }.filter { !$0.1.isEmpty }
         guard !due.isEmpty else { done?(); return }
@@ -190,14 +212,17 @@ extension AppModel {
                 R.lastSync[p.id] = Date()
                 guard let base = ChoiceReviews.base(p) else { continue }
                 var fresh = 0
-                for (choice, s) in shares {
+                // A shared test re-delivered since: send the new version to the same link (older answers stay, marked).
+                for (key, s) in shares where key.hasPrefix("test:") {
+                    if let item = board(for: p).ships.first(where: { "test:" + $0.id == key }), item.version > s.version {
+                        await shareTestNow(item, in: p, base: base)
+                    }
+                }
+                for (choice, s) in R.shares(p.boardDir).filter({ $0.value.open }) {
                     guard let (code, o) = await ChoiceReviews.call("GET", base.appendingPathComponent("v1/review/\(s.id)/answers"), secret: s.secret) else { continue }
                     if code == 404 { var x = s; x.open = false; R.write(p.boardDir, choice, x); continue }
                     guard code == 200 else { continue }
-                    let answers = (o["answers"] as? [[String: Any]] ?? []).compactMap { a -> ReviewAnswer? in
-                        guard let id = a["id"] as? String, let name = a["name"] as? String else { return nil }
-                        return ReviewAnswer(id: id, name: name, pick: a["pick"] as? String ?? "", note: a["note"] as? String ?? "", at: a["at"] as? String ?? "")
-                    }
+                    let answers = (o["answers"] as? [[String: Any]] ?? []).compactMap(ReviewAnswer.parse)
                     guard answers != s.answers || (o["open"] as? Bool ?? true) != s.open else { continue }
                     fresh += answers.filter { a in !s.answers.contains(a) }.count
                     var x = s; x.answers = answers; x.open = o["open"] as? Bool ?? true
@@ -206,7 +231,7 @@ extension AppModel {
                 if fresh > 0 {
                     board(for: p).reload()
                     if !CommandLine.arguments.contains("--background") {
-                        _ = SteerifyMCP.call("notify", ["message": fresh == 1 ? "A reviewer answered a shared choice" : "\(fresh) new answers on shared choices"], board: p.boardDir)
+                        _ = SteerifyMCP.call("notify", ["message": fresh == 1 ? "A teammate answered a shared link" : "\(fresh) new answers on shared links"], board: p.boardDir)
                     } else { FileHandle.standardError.write("[reviews] \(p.id): \(fresh) new\n".data(using: .utf8)!) }
                 }
             }

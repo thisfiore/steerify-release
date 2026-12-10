@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import AppKit
 
@@ -291,11 +292,25 @@ enum RequestTriage {
     }
 
     /// The chapter a request is about, why, and the closest chapters (best first, up to 3).
-    static func pickChapter(_ text: String, chapters: [TriageChapter], context: String?) -> (String?, String, [String]) {
-        let chs = chapters.filter { $0.name != RequestLog.fixesChapter }
+    /// Each chapter's words and how many chapters use each word: the same until the chapters change, so kept between
+    /// calls. Worked out per keystroke it was most of the cost of typing in ⌘N (~20 ms a key on a 700-item board).
+    private typealias Vocab = (vocab: [(String, Set<String>, Set<String>)], df: [String: Int])
+    private static let vocabCache = OSAllocatedUnfairLock<(key: Int, v: Vocab)?>(initialState: nil)
+    private static func chapterVocab(_ chs: [TriageChapter]) -> Vocab {
+        var h = Hasher()
+        for c in chs { h.combine(c.name); h.combine(c.items) }
+        let key = h.finalize()
+        if let hit = vocabCache.withLock({ $0 }), hit.key == key { return hit.v }
         let vocab = chs.map { c in (c.name, topicWords(c.name), topicWords(c.items.joined(separator: " \n "))) }
         var df: [String: Int] = [:]
         for v in vocab { for w in v.1.union(v.2) { df[w, default: 0] += 1 } }
+        vocabCache.withLock { $0 = (key, (vocab, df)) }
+        return (vocab, df)
+    }
+
+    static func pickChapter(_ text: String, chapters: [TriageChapter], context: String?) -> (String?, String, [String]) {
+        let chs = chapters.filter { $0.name != RequestLog.fixesChapter }
+        let (vocab, df) = chapterVocab(chs)
         let n = Double(chs.count + 1)
         func weight(_ w: String) -> Double { log(n / Double(df[w] ?? 1)) }
         let mine = topicWords(text)

@@ -58,6 +58,11 @@ struct ContentView: View {
                     }
                 }
                 .overlay {
+                    if let dk = model.deckOpen, dk.projectId == p.id {
+                        DeckViewer(board: model.board(for: p), open: dk).id(dk.id)
+                    }
+                }
+                .overlay {
                     if let cl = model.choiceLive, cl.projectId == p.id {
                         ChoiceLiveViewer(board: model.board(for: p), open: cl).id(cl.id)
                     }
@@ -283,7 +288,7 @@ struct TerminalPane: View {
                 EmptyTerminals(project: project)
             } else if layout == .cards {
                 // Sessions mode (choice session-ui-mode): cards by state, the terminal only on demand.
-                SessionCardsPane(project: project, terminal: { AnyView(terminal($0)) }, leave: { layout = termLayout })
+                SessionCardsPane(project: project, terminal: { AnyView(terminal($0, bar: false)) }, leave: { layout = termLayout })
             } else if layout == .tabs {
                 VStack(spacing: 0) {
                     HStack(spacing: 4) {
@@ -369,8 +374,25 @@ struct TerminalPane: View {
         return st == tab ? nil : st
     }
 
-    @ViewBuilder private func terminal(_ sel: TerminalSession?) -> some View {
-        if let s = hub.shownShell(project) ?? sel { TerminalHost(session: s).id(s.id).overlay { TerminalOverlayLayer(session: s).id(s.id) }.overlay { DeployDoneLayer(session: s) }.overlay { PermissionPeekLayer(session: s).id(s.id) } } else { EmptyTerminals(project: project) }
+    /// `bar: false` = the cards' drawer, whose header already carries the process controls.
+    @ViewBuilder private func terminal(_ sel: TerminalSession?, bar: Bool = true) -> some View {
+        if bar, let s = hub.shownShell(project), let spec = hub.spec(of: s, in: project) {
+            // A process's logs: its controls on top (request r261209-174811), then back to the session with ✕.
+            VStack(spacing: 0) {
+                HStack(spacing: S(8)) {
+                    ProcessStateDot(spec: spec, project: project)
+                    Text(spec.name).font(.system(size: S(12), weight: .semibold)).foregroundStyle(Brand.cream).lineLimit(1)
+                    ProcessControls(spec: spec, project: project)
+                    Spacer(minLength: 4)
+                    CloseTile(size: 20, help: "Back to the session") { hub.shown[project.id] = nil }
+                }
+                .padding(.horizontal, S(10)).padding(.vertical, S(5))
+                .background(Brand.panel2)
+                .overlay(alignment: .bottom) { Rectangle().fill(Brand.line).frame(height: 1) }
+                ProcessPortBanner(spec: spec, project: project)
+                TerminalHost(session: s).id(s.id)
+            }
+        } else if let s = hub.shownShell(project) ?? sel { TerminalHost(session: s).id(s.id).overlay { TerminalOverlayLayer(session: s).id(s.id) }.overlay { DeployDoneLayer(session: s) }.overlay { PermissionPeekLayer(session: s).id(s.id) } } else { EmptyTerminals(project: project) }
     }
 
     private var layoutToggle: some View {

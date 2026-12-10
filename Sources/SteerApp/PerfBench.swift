@@ -120,6 +120,68 @@ enum PerfBench {
         step()
     }
 
+    /// ⌘K (palette) or ⌘N (New request), opened 5 times as the shortcut does (the first is cold). Per open: `openMs` = the
+    /// flag set until the window has laid out and drawn it; `readyMs` = until its text field holds the keyboard (you can
+    /// type); then 8 keys typed into it, each timed until the window has drawn again (the palette searches per key).
+    static func overlay(_ w: NSWindow, _ m: AppModel, kind: String, out: String) {
+        let palette = kind == "cmdk"
+        func setOpen(_ on: Bool) { if palette { m.paletteOpen = on } else { m.requestOpen = on } }
+        func draw() { w.contentView?.layoutSubtreeIfNeeded(); w.displayIfNeeded() }
+        func ms(_ t0: CFAbsoluteTime) -> Double { (CFAbsoluteTimeGetCurrent() - t0) * 1000 }
+        var open: [Double] = [], ready: [Double] = [], keys: [Double] = []
+        var round = 0
+        let word = palette ? "roadmap " : "The expo"
+        func field() -> NSTextView? {
+            guard let tv = w.firstResponder as? NSTextView, tv.isFieldEditor || tv.enclosingScrollView != nil else { return nil }
+            return tv
+        }
+        func step() {
+            guard round < 5 else { finish(); return }
+            round += 1
+            let t0 = CFAbsoluteTimeGetCurrent()
+            setOpen(true); draw()
+            open.append(ms(t0))
+            // Poll every turn of the main loop (as fast as a person could start typing) until the field has the keyboard.
+            func waitReady(_ n: Int) {
+                if let tv = field() {
+                    ready.append(ms(t0))
+                    type(tv, Array(word), 0)
+                } else if n > 400 { NSLog("\(kind)-bench: the field never took the keyboard"); ready.append(ms(t0)); close() }
+                else { DispatchQueue.main.async { waitReady(n + 1) } }
+            }
+            DispatchQueue.main.async { waitReady(0) }
+        }
+        func type(_ tv: NSTextView, _ cs: [Character], _ i: Int) {
+            guard i < cs.count else { close(); return }
+            let t0 = CFAbsoluteTimeGetCurrent()
+            tv.insertText(String(cs[i]), replacementRange: NSRange(location: NSNotFound, length: 0))
+            draw()
+            // SwiftUI applies the text (and the palette's search) on the next turn: time until that frame is drawn too.
+            DispatchQueue.main.async {
+                draw(); keys.append(ms(t0))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { type(tv, cs, i + 1) }
+            }
+        }
+        func close() {
+            if !palette { m.requestSeed = "" }
+            setOpen(false); draw()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { step() }
+        }
+        func r1(_ x: Double) -> Double { (x * 10).rounded() / 10 }
+        func avg(_ t: [Double]) -> Double { r1(t.reduce(0, +) / Double(max(t.count, 1))) }
+        func finish() {
+            let k = keys.sorted()
+            let r: [String: Any] = ["coldOpenMs": r1(open.first ?? 0), "openMs": avg(Array(open.dropFirst())),
+                                    "coldReadyMs": r1(ready.first ?? 0), "readyMs": avg(Array(ready.dropFirst())),
+                                    "keyAvgMs": avg(keys), "keyP95Ms": r1(k.isEmpty ? 0 : k[min(k.count - 1, Int(Double(k.count) * 0.95))]),
+                                    "keyMaxMs": r1(k.last ?? 0), "opens": open.count, "keys": keys.count]
+            if let d = try? JSONSerialization.data(withJSONObject: r, options: [.sortedKeys]) { try? d.write(to: URL(fileURLWithPath: out)) }
+            NSLog("\(kind)-bench: \(r)")
+            NSApp.terminate(nil)
+        }
+        step()
+    }
+
     static func click(_ w: NSWindow, x: Double, y: Double, flags: NSEvent.ModifierFlags = []) {
         guard let cv = w.contentView else { return }
         let p = NSPoint(x: x, y: cv.bounds.height - y)          // content coords are bottom-up

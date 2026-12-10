@@ -188,23 +188,36 @@ struct SessionCardsPane: View {
     // MARK: terminal drawer
 
     private func drawerView(_ s: TerminalSession) -> some View {
-        GeometryReader { geo in
+        // The terminal reads as its own thing over the cards (request r261206-211528): a coloured frame, a lit header
+        // with a TERMINAL label and the session's icon on a tile. Claude's colour for a Claude session, cream for a shell.
+        let accent = s.kind == .claude ? Brand.claude : Brand.cream
+        let frame = UnevenRoundedRectangle(topLeadingRadius: S(10), topTrailingRadius: S(10))
+        return GeometryReader { geo in
             VStack(spacing: 0) {
+                Rectangle().fill(accent).frame(height: 2)
                 HStack(spacing: S(8)) {
-                    AutoIcon(title: s.item?.title ?? s.title, size: S(16))
+                    HeaderPill(text: s.kind == .claude ? "TERMINAL" : hub.spec(of: s, in: project) != nil ? "PROCESS" : "SHELL", systemImage: "terminal.fill", color: accent)
+                    AutoIcon(title: s.item?.title ?? s.title, size: S(20), tile: true)
                     Text(s.title).font(.system(size: S(13), weight: .semibold)).foregroundStyle(Brand.cream).lineLimit(1)
-                    Text(s.moodWord).font(.system(size: S(11))).foregroundStyle(s.moodColor)
-                    Spacer()
-                    Button { withAnimation(.easeOut(duration: 0.2)) { drawer = false } } label: {
-                        Label("Back to cards", systemImage: "xmark").font(.system(size: S(11)))
-                    }.buttonStyle(SteerButton()).foregroundStyle(Brand.mute).help("Back to the cards (⌃`)")
+                    // A process shell gets its controls here: restart, stop, free its port (request r261209-174811).
+                    if let spec = hub.spec(of: s, in: project) {
+                        ProcessControls(spec: spec, project: project)
+                        Spacer(minLength: 4)
+                    } else {
+                        Text(s.moodWord).font(.system(size: S(11))).foregroundStyle(s.moodColor)
+                        Spacer()
+                    }
+                    CloseTile(size: 22, help: "Back to the cards (⌃`)") { withAnimation(.easeOut(duration: 0.2)) { drawer = false } }
                 }
-                .padding(.horizontal, S(12)).padding(.vertical, S(5))
-                .background(Color(hex: 0x0b0c0f))
-                .overlay(alignment: .bottom) { Rectangle().fill(Brand.line).frame(height: 1) }
+                .padding(.horizontal, S(12)).padding(.vertical, S(6))
+                .background(ZStack { Brand.panel2; accent.opacity(0.13) })
+                .overlay(alignment: .bottom) { Rectangle().fill(accent.opacity(0.45)).frame(height: 1) }
+                if let spec = hub.spec(of: s, in: project) { ProcessPortBanner(spec: spec, project: project) }
                 terminal(s).environment(\.compactTerminal, true)
             }
             .background(Color(nsColor: Theme.terminalBg))
+            .clipShape(frame)
+            .overlay { frame.strokeBorder(accent.opacity(0.6), lineWidth: 1) }
             // Most of the height for the terminal, a strip of cards above to click back to (request r261204-182202).
             .frame(height: max(min(geo.size.height - S(90), geo.size.height * 0.86), geo.size.height * 0.62))
             .frame(maxHeight: .infinity, alignment: .bottom)
@@ -222,6 +235,7 @@ struct BigSessionCard: View {
     let group: SessionGroup
     let open: () -> Void
     @State private var hover = false
+    @State private var renaming = false
 
     var body: some View {
         let you = group == .needsYou
@@ -237,8 +251,15 @@ struct BigSessionCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     if let tag = itemTag { Text(tag.0).font(Brand.label(8)).tracking(0.6).foregroundStyle(tag.1)
                         .padding(.horizontal, 4).padding(.vertical, 1).overlay(RoundedRectangle(cornerRadius: 3).stroke(tag.1.opacity(0.7))) }
-                    Text(session.title).font(.system(size: S(15), weight: .semibold)).foregroundStyle(Brand.cream)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    if renaming {
+                        SessionRenameField(session: session, editing: $renaming, size: 15)
+                    } else {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            if session.pinned { PinMark() }
+                            Text(session.title).font(.system(size: S(15), weight: .semibold)).foregroundStyle(Brand.cream)
+                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
                 Spacer(minLength: 4)
                 Text(stateLine(outlook)).font(.system(size: S(11))).foregroundStyle(you ? Brand.amber : Brand.blue).lineLimit(1).fixedSize()
@@ -274,7 +295,8 @@ struct BigSessionCard: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture(perform: open)
-        .contextMenu { Button("Close session") { model.close(session) } }
+        .contextMenu { SessionLabelMenu(session: session, renaming: $renaming) { model.close(session) } }
+        .onReceive(NotificationCenter.default.publisher(for: .steerifyRenameSession)) { n in if n.object as? UUID == session.id { renaming = true } }
     }
 
     /// The board item it works on: CHOICE / ROADMAP / RELEASE … in that tab's colour.
@@ -322,13 +344,19 @@ struct CompactSessionRow: View {
     let group: SessionGroup
     let open: () -> Void
     @State private var hover = false
+    @State private var renaming = false
 
     var body: some View {
         let turn = group == .done ? nil : model.yourTurn(session)
         HStack(spacing: S(8)) {
             AutoIcon(title: session.item?.title ?? session.title, size: S(18)).opacity(group == .done ? 0.55 : 1)
-            Text(session.title).font(.system(size: S(12.5), weight: .semibold))
-                .foregroundStyle(Brand.ink.opacity(group == .done ? 0.55 : 0.95)).lineLimit(1).truncationMode(.tail)
+            if renaming {
+                SessionRenameField(session: session, editing: $renaming, size: 12.5)
+            } else {
+                if session.pinned { PinMark() }
+                Text(session.title).font(.system(size: S(12.5), weight: .semibold))
+                    .foregroundStyle(Brand.ink.opacity(group == .done ? 0.55 : 0.95)).lineLimit(1).truncationMode(.tail)
+            }
             Spacer(minLength: 4)
             if hover, let turn { TurnButton(session: session, turn: turn) }
             else { Text(meta).font(.system(size: S(10.5))).foregroundStyle(Brand.mute).lineLimit(1).fixedSize() }
@@ -346,7 +374,8 @@ struct CompactSessionRow: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .onTapGesture(perform: open)
-        .contextMenu { Button("Close session") { model.close(session) } }
+        .contextMenu { SessionLabelMenu(session: session, renaming: $renaming) { model.close(session) } }
+        .onReceive(NotificationCenter.default.publisher(for: .steerifyRenameSession)) { n in if n.object as? UUID == session.id { renaming = true } }
     }
 
     private var meta: String {

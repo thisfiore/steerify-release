@@ -35,6 +35,12 @@ enum BoardFiles {
         return try? JSONSerialization.jsonObject(with: d)
     }
 
+    /// The file is there and has text, but is not JSON (git conflict markers, a write caught half-way).
+    static func unreadable(_ dir: String, _ name: String) -> Bool {
+        guard let d = FileManager.default.contents(atPath: (dir as NSString).appendingPathComponent(name)), !d.isEmpty else { return false }
+        return (try? JSONSerialization.jsonObject(with: d)) == nil
+    }
+
     static func slug(_ s: String) -> String {
         // Roadmap ids are slugs of the item text and are compared in loops all over the app: each text is slugged once.
         if let hit = slugs.object(forKey: s as NSString) { return hit as String }

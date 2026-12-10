@@ -257,15 +257,7 @@ struct SessionChip2: View {
     }
 
     /// Right-click: rename and pin (kept for the conversation, shared with the iPhone).
-    @ViewBuilder private var labelMenu: some View {
-        if session.kind == .claude, session.claudeId != nil {
-            Button("Rename…") { renaming = true }
-            if session.customName != nil { Button("Use Steerify's name") { model.renameSession(session, to: nil) } }
-            Button(session.pinned ? "Unpin" : "Pin to top") { model.setPinned(session, !session.pinned) }
-            Divider()
-        }
-        Button("Close session") { close() }
-    }
+    private var labelMenu: some View { SessionLabelMenu(session: session, renaming: $renaming, close: close) }
 
     /// "Test →", "Answer →", "Release →": opens the board item that waits on you.
     private func turnButton(_ turn: BoardTurn, fixed: Bool = true) -> some View {

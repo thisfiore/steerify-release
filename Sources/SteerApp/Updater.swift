@@ -20,7 +20,7 @@ final class AppUpdater: NSObject, SPUUpdaterDelegate {
     var enabled: Bool { controller != nil }
 
     static var isDevBuild: Bool {
-        Bundle.main.bundleURL.path.hasSuffix("/build/Steerify.app") && ProcessInfo.processInfo.environment["STEERIFY_FEED_URL"] == nil
+        (Bundle.main.bundleURL.path.hasSuffix("/build/Steerify.app") || Bundle.main.bundleURL.path.hasSuffix("/build/Steerify Dev.app")) && ProcessInfo.processInfo.environment["STEERIFY_FEED_URL"] == nil
     }
 
     func start(_ model: AppModel) {

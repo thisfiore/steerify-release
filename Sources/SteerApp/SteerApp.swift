@@ -167,6 +167,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let at = (i + 1 < a.count ? Double(a[i + 1]) : nil) ?? 6
             DispatchQueue.main.asyncAfter(deadline: .now() + at) { m.confirmRestartForUpdate() }
         }
+        // Test hook: `--scroll-end [seconds]`: scroll the board's list to its very end (the room left for toasts, r261210-111954).
+        if let i = a.firstIndex(of: "--scroll-end") {
+            let at = (i + 1 < a.count ? Double(a[i + 1]) : nil) ?? 4
+            // A lazy list grows as it scrolls: go to the end a few times until it stops growing.
+            for k in 0..<4 { DispatchQueue.main.asyncAfter(deadline: .now() + at + Double(k) * 0.4) {
+                guard let s = PerfBench.boardScroll(w), let doc = s.documentView else { NSLog("scroll-end: no scroll view"); return }
+                let clip = s.contentView
+                let end = clip.constrainBoundsRect(NSRect(origin: NSPoint(x: 0, y: doc.frame.height), size: clip.bounds.size)).origin
+                clip.scroll(to: end); s.reflectScrolledClipView(clip)
+            } }
+        }
         // Test hook: `--scroll-bench <out.json> [seconds]`: scroll the board list top → bottom → top in 60 pt steps,
         // timing each frame (layout + draw), then write {frames, avgMs, p95Ms, maxMs} and quit. The roadmap's scroll budget.
         if let i = a.firstIndex(of: "--scroll-bench"), i + 1 < a.count {
@@ -178,6 +189,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = a.firstIndex(of: "--switch-bench"), i + 2 < a.count {
             let out = a[i + 1], other = a[i + 2], at = (i + 3 < a.count ? Double(a[i + 3]) : nil) ?? 6
             DispatchQueue.main.asyncAfter(deadline: .now() + at) { PerfBench.switchProjects(w, m, to: other, out: out) }
+        }
+        // Test hook: `--overlay-bench <out.json> cmdk|cmdn [seconds]`: open ⌘K / ⌘N 5 times, time the first frame, the
+        // moment its field takes the keyboard and each key typed (PerfBench.overlay). Budgets in scripts/perf-budgets.json.
+        if let i = a.firstIndex(of: "--overlay-bench"), i + 2 < a.count {
+            let out = a[i + 1], kind = a[i + 2], at = (i + 3 < a.count ? Double(a[i + 3]) : nil) ?? 6
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) { PerfBench.overlay(w, m, kind: kind, out: out) }
         }
         // Test hook: `--views-check <out.json> <view>` (`--seed n`): open a main view and use it, with a watchdog (ViewsCheck.swift).
         if let i = a.firstIndex(of: "--views-check"), i + 2 < a.count, a.contains("--background") {
@@ -277,6 +294,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum SteerifyMain {
     static func main() {
         if CommandLine.arguments.contains("--mcp") { SteerifyMCP.run() }
+        if let i = CommandLine.arguments.firstIndex(of: "--intel-scan") { IntelWatch.runCheck(Array(CommandLine.arguments[(i + 1)...])) }
+        if let i = CommandLine.arguments.firstIndex(of: "--board-guard-check") { BoardGuardCheck.run(Array(CommandLine.arguments[(i + 1)...])) }
         if let i = CommandLine.arguments.firstIndex(of: "--local-ai-check"), i + 1 < CommandLine.arguments.count {
             let dir = CommandLine.arguments[i + 1]
             Task { @MainActor in await LocalAICheck.run(dir) }
@@ -407,6 +426,7 @@ struct SteerApp: App {
         // Test hook: `--demo` presses "Try the demo project" 1 s in.
         if a.contains("--demo") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { m.openDemo() } }
         if let i = a.firstIndex(of: "--palette"), i + 1 < a.count { m.paletteSeed = a[i + 1]; m.paletteOpen = true }
+        if let i = a.firstIndex(of: "--intel-demo"), i + 1 < a.count, let pid = Int32(a[i + 1]) { IntelWatch.demo(m, owner: pid) }   // IntelWatch.swift
         // Test hook: `--toast "<text>"` shows that toast 2 s in (with Open + Undo), to check where it sits.
         if let i = a.firstIndex(of: "--toast"), i + 1 < a.count {
             let text = a[i + 1]
@@ -575,6 +595,14 @@ struct SteerApp: App {
             let opt = i + 2 < a.count && !a[i + 2].hasPrefix("--") ? a[i + 2] : "A"
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { m.choiceLive = ChoiceLiveOpen(projectId: p.id, decision: a[i + 1], option: opt) }
         }
+        // Test hook: `--open-deck <deck id> [page | review] [option]`: a decision deck, full window (Decks.swift).
+        if let i = a.firstIndex(of: "--open-deck"), i + 1 < a.count, let p = m.project {
+            let arg = i + 2 < a.count && !a[i + 2].hasPrefix("--") ? a[i + 2] : "0"
+            let opt = i + 3 < a.count && !a[i + 3].hasPrefix("--") ? a[i + 3] : ""
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                m.deckOpen = DeckOpen(projectId: p.id, deck: a[i + 1], page: Int(arg) ?? 0, option: opt, review: arg == "review")
+            }
+        }
         // Test hook: `--open-mockup <id> [screen]`: the mockup viewer on that screen (Mockups.swift).
         if let i = a.firstIndex(of: "--open-mockup"), i + 1 < a.count {
             let screen = (i + 2 < a.count ? Int(a[i + 2]) : nil) ?? 0
@@ -651,6 +679,11 @@ struct SteerApp: App {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { ProcessHub.shared.shown[p.id] = name }
             }
         }
+        // `--free-port <name> [seconds]`: presses that process's "Free :port" (default 8 s in), as a click would.
+        if let i = a.firstIndex(of: "--free-port"), i + 1 < a.count, let p = m.project, let spec = p.processes.first(where: { $0.name == a[i + 1] }) {
+            let wait = i + 2 < a.count ? Double(a[i + 2]) ?? 8 : 8
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { ProcessHub.shared.freePort(spec, in: p) }
+        }
         if a.contains("--origin-ping-demo") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { OriginPingDemo.run(m) } }
         if let i = a.firstIndex(of: "--ship-handoff-demo"), i + 1 < a.count {
             let stop = i + 2 < a.count && !a[i + 2].hasPrefix("--") ? a[i + 2] : "live"
@@ -726,6 +759,7 @@ struct SteerApp: App {
                     model.watchForUpdates()
                     AppUpdater.shared.start(model)
                     model.startAutomation()
+                    IntelWatch.start(model)   // names an Intel tool run in a terminal (macOS blames Steerify for it)
                     SteerApp.applyTestArgs(model)
                     if !CommandLine.arguments.contains("--background") { GlobalHotKey.install(model) }
                 }

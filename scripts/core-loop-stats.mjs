@@ -38,8 +38,10 @@ function tests(a, b) {
   const noPic = its.filter((x) => (x.tests || []).some((t) => !t.img && !t.result)).length;
   const withProd = its.filter((x) => (x.tests || []).some((t) => ['prod', 'production', 'live'].includes(String(t.when || t.stage || '').toLowerCase()))).length;
   const reworked = its.filter((x) => (x.version || 1) > 1).length;
+  const why = {};
+  for (const x of its.filter((x) => (x.version || 1) > 1)) { const k = x.why || 'unknown'; why[k] = (why[k] || 0) + 1; }
   return { delivered: its.length, ok: picks.filter((p) => p === 'ok').length, refine: picks.filter((p) => p === 'refine').length, broken: picks.filter((p) => p === 'broken').length,
-    testsWithoutPicture: noPic, withProdTest: withProd, needed2ndVersion: reworked };
+    testsWithoutPicture: noPic, withProdTest: withProd, needed2ndVersion: reworked, whyNewVersion: why };
 }
 
 function stops(a, b) {

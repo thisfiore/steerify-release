@@ -13,6 +13,7 @@ struct BoardOption: Identifiable, Hashable {
     let shot: String?          // image path relative to the board folder
     let proto: String?         // HTML prototype path relative to the board folder
     var simple = false         // small diagram (board class "mock simple")
+    var scheme = false         // drawn from a logic scheme spec (board.json `scheme`), not a UI mockup
     /// The part of the option's picture the decision is about (0–1, from the top-left): zoomed on the card, framed live.
     var focus: CGRect? = nil
     var focusLabel = ""
@@ -34,10 +35,47 @@ struct BoardDecision: Identifiable, Hashable {
     /// Where the choice came from ("request:<id>", "road:<slug>", …): board.json `from` (stamped by ask_choice),
     /// else a request id named in its why ("From request r261119-095609"). Choices of one origin are one piece of work.
     var origin: String? = nil
+    /// The deck this choice is a page of (board.json `deck`, written by ask_deck), and its topic there.
+    var deck: String? = nil
+    var topic = ""
     /// Hash of the item's whole JSON: any edit (title, text, options…) makes the card redraw.
     var stamp: Int = 0
     static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.stamp == b.stamp }
     func hash(into h: inout Hasher) { h.combine(id); h.combine(stamp) }
+}
+
+/// A decision deck (chapter Decision decks): several choices of one feature as one presentation. Its pages are
+/// ordinary choices (`BoardDecision.deck`), grouped in topics; you pick inside it and send the whole set once.
+struct BoardDeck: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let why: String
+    let added: String?
+    let revisedAt: String?
+    var origin: String? = nil
+    /// Topics in order, each with its page ids (choice ids) in order.
+    var topics: [Topic] = []
+    struct Topic: Hashable { let name: String; let pages: [String] }
+    var pageIds: [String] { topics.flatMap(\.pages) }
+}
+
+extension BoardStore {
+    func deck(_ id: String) -> BoardDeck? { decks.first { $0.id == id } }
+    /// A deck's pages, in order (a page missing from the board is skipped).
+    func pages(of d: BoardDeck) -> [BoardDecision] { d.pageIds.compactMap { id in decisions.first { $0.id == id } } }
+    /// When you sent the deck to Claude (Review → Send): decisions.json `choices["deck:<id>"] = {pick: "sent", at}`.
+    /// A revision of the deck after that reopens it.
+    func deckSent(_ d: BoardDeck) -> String? {
+        let v = verdict("deck:" + d.id)
+        guard v.pickString == "sent", let at = v.at else { return nil }
+        if let r = d.revisedAt, at < r { return nil }
+        return at
+    }
+    /// A page of a deck you have not sent yet: its pick is saved, but no session hears about it (requirement DD-4).
+    func heldInDeck(_ d: BoardDecision) -> Bool {
+        guard let id = d.deck, let deck = deck(id) else { return false }
+        return deckSent(deck) == nil
+    }
 }
 
 extension BoardDecision {
@@ -92,6 +130,9 @@ struct ShipItem: Identifiable, Hashable {
     var kindSaid = false
     /// What Claude did with each note of the previous version (same order as get_item's user_notes), for the recap.
     var notesDone: [String] = []
+    /// Why this version exists (versions 2+, from the delivery's "why"): shown next to the version, counted by the weekly review.
+    var why = ""
+    static let whyNames = ["note": "your note", "bug": "bug found", "scope": "more added", "live": "released"]
     let version: Int
     let updated: String?
     var stamp: Int = 0
@@ -220,6 +261,7 @@ struct Verdict { var pick: Any?; var note: String; var at: String?; var v: Int?;
 final class BoardStore: ObservableObject {
     let project: Project
     @Published private(set) var decisions: [BoardDecision] = [] { didSet { memo = [:] } }
+    @Published private(set) var decks: [BoardDeck] = [] { didSet { memo = [:] } }
     @Published private(set) var ships: [ShipItem] = [] { didSet { memo = [:] } }
     @Published private(set) var requirements: [Requirement] = [] { didSet { memo = [:] } }
     @Published private(set) var roadmap: [RoadItem] = [] { didSet { memo = [:] } }
@@ -296,8 +338,10 @@ final class BoardStore: ObservableObject {
         let storeChanged = changed("decisions.json"), linksChanged = changed("sessions.json")
         if boardChanged || shipsChanged { readBoard(dir, boardChanged: boardChanged, shipsChanged: shipsChanged) }
         if storeChanged {
-            let raw = BoardFiles.json(dir, "decisions.json") as? [String: Any] ?? [:]
-            store = raw["choices"] != nil ? raw : ["choices": [String: Any](), "history": [Any]()]
+            // Unreadable (git conflict markers, half-written): keep the answers on screen, never show "nothing answered".
+            if let raw = BoardFiles.json(dir, "decisions.json") as? [String: Any] ?? (BoardFiles.unreadable(dir, "decisions.json") ? nil : [:]) {
+                store = raw["choices"] != nil ? raw : ["choices": [String: Any](), "history": [Any]()]
+            }
         }
         if linksChanged { links = SessionLinks.load(dir) }
         let mtime = (try? FileManager.default.attributesOfItem(atPath: project.manifest)[.modificationDate] as? Date) ?? nil
@@ -366,7 +410,8 @@ final class BoardStore: ObservableObject {
     private var boardAreas: [(String, String)] = []
 
     private func readBoardFile(_ dir: String) {
-        let board = BoardFiles.json(dir, "board.json") as? [String: Any] ?? [:]
+        // Unreadable (git conflict markers, half-written): keep the last good board on screen, never an empty one.
+        guard let board = BoardFiles.json(dir, "board.json") as? [String: Any] ?? (BoardFiles.unreadable(dir, "board.json") ? nil : [:]) else { return }
         goal = board["goal"] as? String ?? ""
 
         var areaList: [(String, String)] = []
@@ -381,6 +426,7 @@ final class BoardStore: ObservableObject {
                             points: o["points"] as? [String] ?? [], mockHTML: o["mock"] as? String,
                             shot: o["shot"] as? String, proto: o["proto"] as? String,
                             simple: (o["simple"] as? Bool ?? false) || (d["simple"] as? Bool ?? false),
+                            scheme: o["scheme"] is [String: Any],
                             focus: (o["focus"] as? [Any]).flatMap { a -> CGRect? in
                                 let r = a.compactMap { ($0 as? NSNumber)?.doubleValue }
                                 return r.count == 4 && r[2] > 0 && r[3] > 0 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) : nil },
@@ -398,8 +444,16 @@ final class BoardStore: ObservableObject {
             bd.stamp = stamp(d)
             bd.built = d["built"] as? String
             bd.origin = BoardDecision.origin(from: d["from"] as? String ?? d["request"] as? String, why: bd.why)
+            bd.deck = d["deck"] as? String; bd.topic = d["topic"] as? String ?? ""
             return bd
         }
+        let deckList = (board["decks"] as? [[String: Any]] ?? []).map { d -> BoardDeck in
+            var k = BoardDeck(id: str(d["id"]), title: str(d["title"]), why: str(d["why"]), added: d["added"] as? String, revisedAt: d["revisedAt"] as? String)
+            k.origin = BoardDecision.origin(from: d["from"] as? String, why: "")
+            k.topics = (d["topics"] as? [[String: Any]] ?? []).map { .init(name: str($0["name"]), pages: $0["pages"] as? [String] ?? []) }
+            return k
+        }
+        if deckList != decks { decks = deckList }
 
         requirements = (board["requirements"] as? [[String: Any]] ?? []).flatMap { g in
             (g["items"] as? [[String: Any]] ?? []).map {
@@ -444,6 +498,7 @@ final class BoardStore: ObservableObject {
                      shots: (it["shots"] as? [[String: Any]] ?? []).compactMap { s in (s["img"] as? String).map { (img: $0, caption: str(s["caption"])) } },
                      version: it["version"] as? Int ?? 1, updated: (it["updated"] ?? it["added"]) as? String)
             si.stamp = stamp(it)
+            si.why = it["why"] as? String ?? ""
             si.repos = it["repos"] as? [String] ?? []
             si.choices = (it["choices"] as? [String] ?? []).map { $0.hasPrefix("choice:") ? String($0.dropFirst(7)) : $0 }
             si.reqs = (it["reqs"] as? [String] ?? []).map { $0.hasPrefix("req:") ? String($0.dropFirst(4)) : $0 }
@@ -594,6 +649,11 @@ final class BoardStore: ObservableObject {
         }
     }
 
+    /// Review → Send on a deck: the asking session now hears every pick of the deck, as one set (Decks.swift).
+    func sendDeck(_ d: BoardDeck, note: String) {
+        update("deck:" + d.id) { c in c["pick"] = "sent"; c["note"] = note.isEmpty ? nil : note }
+    }
+
     func setChoiceMulti(_ d: BoardDecision, picks: [String], note: String) {
         update(d.id) { c in
             Self.startRevision(&c, revisedAt: d.revisedAt)
@@ -641,6 +701,20 @@ final class BoardStore: ObservableObject {
             else { tests[k] = nil }
             c["tests"] = tests
         }
+    }
+
+    /// Several per-test answers + the verdict and card note in ONE write (a teammate's answer used as yours,
+    /// ShareTest.swift): back-to-back writes could reload a half-saved file and lose one.
+    func setShipAnswer(_ s: ShipItem, tests: [Int: [String: Any]], pick: String?, note: String?) {
+        update("ship:" + s.id) { c in
+            Self.startVersion(&c, s.version)
+            var t = c["tests"] as? [String: Any] ?? [:]
+            for (i, v) in tests { t[String(i)] = v }
+            c["tests"] = t
+            if let pick { c["pick"] = pick }
+            if let note { c["note"] = note }
+        }
+        if pick == "ok" { markBuilt(by: s) }
     }
 
     /// Tests you sent back with To refine (with or without words yet).

@@ -37,7 +37,8 @@ extension AppModel {
             default: break
             }
         }
-        for d in b.decisions where b.isDecided(d) && !b.isBuilt(d) {
+        // A deck page you picked waits for the deck's Review → Send: the session hears the whole set once (DD-4).
+        for d in b.decisions where b.isDecided(d) && !b.isBuilt(d) && !b.heldInDeck(d) {
             let v = b.verdict(d.id)
             guard let at = v.at else { continue }
             let mixed = b.mix(d).compactMap { m in d.options.first { $0.id == m }?.label.components(separatedBy: " · ").first }
@@ -561,6 +562,7 @@ struct ReadyScreen: View {
             }
             .padding(12)
         }
+        .toastRoom()
     }
 
     private func card(_ g: NudgeGroup) -> some View {

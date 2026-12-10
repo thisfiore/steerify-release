@@ -2,6 +2,37 @@
 
 Every Steerify release, newest first. Downloads: https://github.com/thisfiore/steerify-release/releases · with pictures: https://steerify.dev/releases.html
 
+## 0.5.31 · 2026-12-10
+
+### In the app
+
+- **To test card: verdict bar like choices** — Verdict bar like the choice bar · Pixel buttons, one filled at a time · Note sits in the same row · Narrow: Refine / Broken become icons
+- **Features and questions in the cloud: draft lands on the board** — Features and questions start in cloud · Draft merges onto the board itself · Mac merges drafts too when on · Start sheet stays open now
+- **Terminal drawer stands out from the cards** — Coloured frame around the terminal · TERMINAL label in the header · Session icon on a tile · Header lit, not black
+- **December review picks: start on the suggestion, why a new version, no permission questions** — New versions say why · Reason shown on the card · Sessions start on the suggestion · No "shall I deploy?" in chat
+- **Live board is never left behind in a git autostash** — Steerify's pulls never stash the board · Warning bar when git sets it aside · Restore board in one click · Sessions pull fast-forward only
+- **Choices name the part that decides** — Option focus zooms the card · Label says what to check
+- **Decision deck: pages, picks, review (mockup)** — One option fills the screen · Visual: UI mockup or logic scheme · 1 2 3 switch, Enter picks · Progress per topic stays on top
+- **iPhone requests reach the Mac again** — iPhone requests no longer get stuck · A dead git call is cut · One slow project blocks no other
+- **Decision deck on the Mac: pages, Review, Send** — One card per deck · Option full screen with its visual · Review, then one Send · Answer opens the deck
+- **Deck format: Claude can put a deck on the board** — Claude sends topics as one deck · Every option needs a visual · Picks held until you Send · No deck screen yet
+- **Gallery: rename and pin from a session card** — Right-click a card: Rename… · Same menu as the session list · Pin shows on the card
+- **Intel warning: Steerify names the tool** — Toast names the Intel tool · Says which project folder · Copy fix: the reinstall command · Once a day per tool
+- **Wheel: Dev builds signed, self-repair, ⌥⌘S** — Dev builds keep one identity · Wheel re-makes itself when hidden · ⌥⌘S panel + Dock count
+- **Deck: pinned notes, Confirm, picture preview** — ⌘-click a deck page to pin notes · Notes listed beside the pick · Review ends with Confirm · Deck card shows each pick's picture
+- **Processes: port taken notice, Free :port, controls on the open terminal** — Amber notice when the port is taken · Free :port button stops the other process · Restart / Stop on the open terminal · Right-click a process: same actions
+- **Terminal drawer: one header look** — WHERE IT IS: same pill as TERMINAL · Recap row in the header's colours · No age / fades copy · Round ✕, no Back to cards
+- **Menu bar wheel: crisp new icon** — Sharp wheel, no blur · Reads as a ship's wheel · Same in light and dark bar
+- **Room under every page for toasts** — Space under the last card · Toasts never cover buttons · On every board tab
+
+### On the iPhone
+
+- **iPhone: file a request to any project (mockup)** — Project chip becomes a menu · Suggestions follow the chosen project · Toast names the project, with Open · Last pick remembered per board
+- **Develop from the cloud on the iPhone: requests, roadmap, fixes** — File a request, then start it · Mac, cloud, or just file · Any request: Start again · Roadmap, bugs, fixes in cloud
+- **iPhone roadmap: Now / Next / Saved / Shipped** — Same four parts as Mac · ★ on focus chapters · Saved ideas with Start · Shipped folded, by week
+- **Decision deck on the iPhone: pages, Review, Confirm** — One row per deck · A page per screen, swipe · Review, then one Confirm · Mac applies the phone's Confirm
+- **Develop from the iPhone: cloud runs** — ▶ In the cloud, Mac off · Open the run in Claude · Its PR comes back to Ready · Set up once on the Mac
+
 ## 0.5.30 · 2026-12-05
 
 ### In the app

@@ -62,7 +62,14 @@ enum PaletteScope: String, CaseIterable {
     var color: Color { self == .all ? Brand.cream : kinds[0].color }
 }
 
-struct PaletteFact: Hashable { let label: String; let value: String }
+struct PaletteFact: Hashable {
+    let label: String; let value: String
+    var isAgo = false
+    init(label: String, value: String) { self.label = label; self.value = value }
+    /// "3 h ago", worked out when shown: the board's hits are kept between opens of ⌘K.
+    init(label: String, ago iso: String?) { self.label = label; value = iso ?? ""; isAgo = true }
+    @MainActor var shown: String { isAgo ? PaletteIndex.ago(value) : value }
+}
 /// One line of the preview's list (a choice's options, a test's checks, a chapter's items).
 struct PaletteLine: Hashable { let mark: String; let text: String; let on: Bool }
 
@@ -97,7 +104,17 @@ struct PaletteHit: Identifiable {
 enum PaletteIndex {
     static func fold(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
     /// Letters and digits only: "Cash Flow", "cash-flow" and "cashflow" all read "cashflow".
-    static func squash(_ s: String) -> String { String(String.UnicodeScalarView(s.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })) }
+    /// ASCII is checked by value: `CharacterSet.contains` per letter made the index cost ~150 ms on a 700-item board.
+    private static let alnum = CharacterSet.alphanumerics
+    static func squash(_ s: String) -> String {
+        var out = String.UnicodeScalarView()
+        for u in s.unicodeScalars {
+            let v = u.value
+            if v < 128 { if (48...57).contains(v) || (65...90).contains(v) || (97...122).contains(v) { out.append(u) } }
+            else if alnum.contains(u) { out.append(u) }
+        }
+        return String(out)
+    }
     private static func keyed(_ h: PaletteHit, _ extra: String) -> PaletteHit {
         var h = h
         h.titleKey = squash(fold(h.title))
@@ -105,10 +122,11 @@ enum PaletteIndex {
         return h
     }
 
+    /// Made once: two new formatters per item (every key result's "Done") were a third of ⌘K's opening time.
+    private static let isoFrac: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
+    private static let iso = ISO8601DateFormatter()
     static func ago(_ iso: String) -> String {
-        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let g = ISO8601DateFormatter()
-        guard let d = f.date(from: iso) ?? g.date(from: iso) else { return "" }
+        guard let d = isoFrac.date(from: iso) ?? Self.iso.date(from: iso) else { return "" }
         let m = Int(-d.timeIntervalSinceNow / 60)
         return m < 1 ? "now" : m < 60 ? "\(m) min ago" : m < 1440 ? "\(m / 60) h ago" : "\(m / 1440) d ago"
     }
@@ -127,74 +145,10 @@ enum PaletteIndex {
                 out.append(keyed(h, s.item?.ref ?? ""))
             }
 
-            for s in b.ships {
-                let st = b.shipState(s)
-                let (word, color, rank): (String, Color, Int) = switch st {
-                case .toTest: ("to test", Brand.blue, 1); case .retest: ("re-test", Brand.blue, 1)
-                case .waiting: ("waiting", Brand.amber, 4); case .ok: (s.status == "live" ? "live" : "ok", Brand.green, 6)
-                case .afterRelease: ("after release", Brand.amber, 5)
-                }
-                let h = PaletteHit(id: "test:\(p.id):\(s.id)", kind: .test, projectId: p.id, projectName: p.name, ref: "test:" + s.id,
-                                   title: s.title, context: "\(b.areaName(s.area)) · v\(s.version)", state: word, stateColor: color, rank: rank,
-                                   body: s.what, image: s.shots.first?.img ?? s.tests.compactMap(\.img).first, boardDir: p.boardDir,
-                                   facts: [PaletteFact(label: "Status", value: s.status.replacingOccurrences(of: "-", with: " ")),
-                                           PaletteFact(label: "Updated", value: s.updated.map(ago) ?? "")].filter { !$0.value.isEmpty },
-                                   lines: s.tests.prefix(6).map { PaletteLine(mark: "□", text: $0.label, on: false) }, linesTitle: "\(s.tests.count) to check")
-                out.append(keyed(h, "\(s.id) \(s.area) \(s.tests.map(\.label).joined(separator: " "))"))
-            }
+            // The board's own items only change with its files: made once per change, not on every ⌘K (was ~350 ms a time).
+            out += b.memoized("palette|" + p.name, durable: true) { boardHits(p, b) }
 
-            // Chapters by the request they came from, so a choice "From request r…" is found by its chapter's words.
-            let chapterOf = Dictionary(b.chapters.compactMap { c in c.request.map { ($0, c.name + " " + (c.objective ?? "")) } }, uniquingKeysWith: { $0 + " " + $1 })
-            for d in b.decisions {
-                let why = BoardText.plain(d.why).replacingOccurrences(of: "**", with: "")
-                let decided = b.isDecided(d), parked = b.isParked(d)
-                let v = b.verdict(d.id)
-                let picked = Set((v.pick as? [String]) ?? [v.pickString].compactMap { $0 }).union(b.mix(d))
-                let fromChapter = chapterOf.keys.filter { why.contains($0) }.compactMap { chapterOf[$0] }.joined(separator: " ")
-                let h = PaletteHit(id: "choice:\(p.id):\(d.id)", kind: .choice, projectId: p.id, projectName: p.name, ref: "choice:" + d.id,
-                                   title: d.title, context: d.areas.map(b.areaName).joined(separator: ", "),
-                                   state: parked ? "parked" : decided ? "decided" : "open", stateColor: decided ? Brand.green : parked ? Brand.mute : Brand.amber,
-                                   rank: decided ? 6 : parked ? 8 : 2, body: why,
-                                   image: d.gallery.first?.img ?? d.options.compactMap(\.shot).first, boardDir: p.boardDir,
-                                   facts: v.note.isEmpty ? [] : [PaletteFact(label: "Your note", value: v.note)],
-                                   lines: d.options.map { PaletteLine(mark: picked.contains($0.id) ? "✓" : $0.rec ? "★" : "·", text: $0.label, on: picked.contains($0.id)) },
-                                   linesTitle: decided ? "Your pick" : "\(d.options.count) options")
-                out.append(keyed(h, "\(d.id) \(d.tags.joined(separator: " ")) \(d.options.map { $0.label + " " + $0.points.joined(separator: " ") }.joined(separator: " ")) \(fromChapter)"))
-            }
-
-            for r in b.requirements {
-                let settled = r.status == "agreed" || r.status == "rule"
-                let h = PaletteHit(id: "req:\(p.id):\(r.id)", kind: .req, projectId: p.id, projectName: p.name, ref: "req:" + r.id,
-                                   title: r.text, context: r.group, state: r.status, stateColor: settled ? Brand.green : r.status == "question" ? Brand.amber : Brand.blue,
-                                   rank: r.status == "question" && b.isOpen(r) ? 3 : 7,
-                                   facts: [PaletteFact(label: "Group", value: r.group), PaletteFact(label: "Source", value: r.src ?? "")].filter { !$0.value.isEmpty })
-                out.append(keyed(h, r.id))
-            }
-
-            for c in b.chapters {
-                let items = b.roadmap.filter { $0.track == c.name }
-                let wip = items.contains { $0.status == "wip" }
-                let cp = ChapterProgress(items), done = cp.coreDone
-                let all = cp.coreReleased     // core released = the chapter is done
-                let h = PaletteHit(id: "track:\(p.id):\(c.name)", kind: .chapter, projectId: p.id, projectName: p.name, ref: "track:" + BoardFiles.slug(c.name),
-                                   title: c.name, context: b.areaName(c.area), state: c.draft ? "draft" : all ? "done" : wip ? "wip" : "todo",
-                                   stateColor: c.draft ? Brand.blue : all ? Brand.green : wip ? Brand.amber : Brand.mute, rank: wip ? 3 : all ? 9 : 5,
-                                   body: c.objective ?? "",
-                                   lines: items.prefix(7).map { PaletteLine(mark: $0.status == "done" ? "✓" : $0.status == "wip" ? "▸" : "·", text: $0.text, on: $0.status == "wip") },
-                                   linesTitle: items.count > 7 ? "First 7 of \(items.count)" : "Items", progress: (done, cp.core.count))
-                out.append(keyed(h, "track"))
-            }
-
-            for r in b.roadmap {
-                let h = PaletteHit(id: "road:\(p.id):\(r.track):\(r.id)", kind: .road, projectId: p.id, projectName: p.name, ref: "road:" + r.id,
-                                   title: r.text, context: r.track, state: r.status,
-                                   stateColor: r.status == "done" ? Brand.green : r.status == "wip" ? Brand.amber : r.status == "review" ? Brand.blue : Brand.mute,
-                                   rank: r.status == "wip" ? 3 : r.status == "done" ? 9 : 5,
-                                   facts: [PaletteFact(label: "Chapter", value: r.track), PaletteFact(label: "Done", value: r.doneAt.map(ago) ?? "")].filter { !$0.value.isEmpty })
-                out.append(keyed(h, ""))
-            }
-
-            for q in RequestLog.load(p.boardDir) {
+            for q in RequestLog.cached(p.boardDir) {     // parsed once per change of the file
                 let open = !["done", "approved", "discarded"].contains(q.status)
                 let h = PaletteHit(id: "request:\(p.id):\(q.id)", kind: .request, projectId: p.id, projectName: p.name, ref: q.became.first ?? "request:" + q.id,
                                    title: q.short, context: "\(q.kind.label)\(q.fromPhone ? " · iPhone" : "") · \(ago(q.at))", state: q.status, stateColor: open ? q.kind.color : Brand.mute,
@@ -227,6 +181,78 @@ enum PaletteIndex {
             }
         }
         out += commands(model)
+        return out
+    }
+
+    /// To test, choices, requirements, chapters and key results of one board, keyed for search.
+    private static func boardHits(_ p: Project, _ b: BoardStore) -> [PaletteHit] {
+        var out: [PaletteHit] = []
+        for s in b.ships {
+            let st = b.shipState(s)
+            let (word, color, rank): (String, Color, Int) = switch st {
+            case .toTest: ("to test", Brand.blue, 1); case .retest: ("re-test", Brand.blue, 1)
+            case .waiting: ("waiting", Brand.amber, 4); case .ok: (s.status == "live" ? "live" : "ok", Brand.green, 6)
+            case .afterRelease: ("after release", Brand.amber, 5)
+            }
+            let h = PaletteHit(id: "test:\(p.id):\(s.id)", kind: .test, projectId: p.id, projectName: p.name, ref: "test:" + s.id,
+                               title: s.title, context: "\(b.areaName(s.area)) · v\(s.version)", state: word, stateColor: color, rank: rank,
+                               body: s.what, image: s.shots.first?.img ?? s.tests.compactMap(\.img).first, boardDir: p.boardDir,
+                               facts: [PaletteFact(label: "Status", value: s.status.replacingOccurrences(of: "-", with: " ")),
+                                       PaletteFact(label: "Updated", ago: s.updated)].filter { !$0.value.isEmpty },
+                               lines: s.tests.prefix(6).map { PaletteLine(mark: "□", text: $0.label, on: false) }, linesTitle: "\(s.tests.count) to check")
+            out.append(keyed(h, "\(s.id) \(s.area) \(s.tests.map(\.label).joined(separator: " "))"))
+        }
+
+        // Chapters by the request they came from, so a choice "From request r…" is found by its chapter's words.
+        let chapterOf = Dictionary(b.chapters.compactMap { c in c.request.map { ($0, c.name + " " + (c.objective ?? "")) } }, uniquingKeysWith: { $0 + " " + $1 })
+        for d in b.decisions {
+            let why = BoardText.plain(d.why).replacingOccurrences(of: "**", with: "")
+            let decided = b.isDecided(d), parked = b.isParked(d)
+            let v = b.verdict(d.id)
+            let picked = Set((v.pick as? [String]) ?? [v.pickString].compactMap { $0 }).union(b.mix(d))
+            let fromChapter = chapterOf.keys.filter { why.contains($0) }.compactMap { chapterOf[$0] }.joined(separator: " ")
+            let h = PaletteHit(id: "choice:\(p.id):\(d.id)", kind: .choice, projectId: p.id, projectName: p.name, ref: "choice:" + d.id,
+                               title: d.title, context: d.areas.map(b.areaName).joined(separator: ", "),
+                               state: parked ? "parked" : decided ? "decided" : "open", stateColor: decided ? Brand.green : parked ? Brand.mute : Brand.amber,
+                               rank: decided ? 6 : parked ? 8 : 2, body: why,
+                               image: d.gallery.first?.img ?? d.options.compactMap(\.shot).first, boardDir: p.boardDir,
+                               facts: v.note.isEmpty ? [] : [PaletteFact(label: "Your note", value: v.note)],
+                               lines: d.options.map { PaletteLine(mark: picked.contains($0.id) ? "✓" : $0.rec ? "★" : "·", text: $0.label, on: picked.contains($0.id)) },
+                               linesTitle: decided ? "Your pick" : "\(d.options.count) options")
+            out.append(keyed(h, "\(d.id) \(d.tags.joined(separator: " ")) \(d.options.map { $0.label + " " + $0.points.joined(separator: " ") }.joined(separator: " ")) \(fromChapter)"))
+        }
+
+        for r in b.requirements {
+            let settled = r.status == "agreed" || r.status == "rule"
+            let h = PaletteHit(id: "req:\(p.id):\(r.id)", kind: .req, projectId: p.id, projectName: p.name, ref: "req:" + r.id,
+                               title: r.text, context: r.group, state: r.status, stateColor: settled ? Brand.green : r.status == "question" ? Brand.amber : Brand.blue,
+                               rank: r.status == "question" && b.isOpen(r) ? 3 : 7,
+                               facts: [PaletteFact(label: "Group", value: r.group), PaletteFact(label: "Source", value: r.src ?? "")].filter { !$0.value.isEmpty })
+            out.append(keyed(h, r.id))
+        }
+
+        for c in b.chapters {
+            let items = b.roadmap.filter { $0.track == c.name }
+            let wip = items.contains { $0.status == "wip" }
+            let cp = ChapterProgress(items), done = cp.coreDone
+            let all = cp.coreReleased     // core released = the chapter is done
+            let h = PaletteHit(id: "track:\(p.id):\(c.name)", kind: .chapter, projectId: p.id, projectName: p.name, ref: "track:" + BoardFiles.slug(c.name),
+                               title: c.name, context: b.areaName(c.area), state: c.draft ? "draft" : all ? "done" : wip ? "wip" : "todo",
+                               stateColor: c.draft ? Brand.blue : all ? Brand.green : wip ? Brand.amber : Brand.mute, rank: wip ? 3 : all ? 9 : 5,
+                               body: c.objective ?? "",
+                               lines: items.prefix(7).map { PaletteLine(mark: $0.status == "done" ? "✓" : $0.status == "wip" ? "▸" : "·", text: $0.text, on: $0.status == "wip") },
+                               linesTitle: items.count > 7 ? "First 7 of \(items.count)" : "Items", progress: (done, cp.core.count))
+            out.append(keyed(h, "track"))
+        }
+
+        for r in b.roadmap {
+            let h = PaletteHit(id: "road:\(p.id):\(r.track):\(r.id)", kind: .road, projectId: p.id, projectName: p.name, ref: "road:" + r.id,
+                               title: r.text, context: r.track, state: r.status,
+                               stateColor: r.status == "done" ? Brand.green : r.status == "wip" ? Brand.amber : r.status == "review" ? Brand.blue : Brand.mute,
+                               rank: r.status == "wip" ? 3 : r.status == "done" ? 9 : 5,
+                               facts: [PaletteFact(label: "Chapter", value: r.track), PaletteFact(label: "Done", ago: r.doneAt)].filter { !$0.value.isEmpty })
+            out.append(keyed(h, ""))
+        }
         return out
     }
 
@@ -577,7 +603,7 @@ struct PaletteView: View {
                             ForEach(h.facts, id: \.self) { f in
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                                     Text(f.label.uppercased()).font(Brand.label(8.5)).tracking(0.6).foregroundStyle(Brand.mute).frame(width: S(64), alignment: .leading)
-                                    Text(f.value).font(.system(size: S(11.5))).foregroundStyle(Brand.ink.opacity(0.85)).lineLimit(3)
+                                    Text(f.shown).font(.system(size: S(11.5))).foregroundStyle(Brand.ink.opacity(0.85)).lineLimit(3)
                                 }
                             }
                         }

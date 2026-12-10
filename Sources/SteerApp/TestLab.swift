@@ -87,7 +87,8 @@ enum TestLab {
     /// Which Steerify this is.
     static var runningBuild: String {
         let b = Bundle.main.bundleIdentifier ?? ""
-        if b == devBundle || Bundle.main.bundleURL.path.hasSuffix("/build/Steerify.app") { return "dev" }
+        if b == devBundle || b == "com.frenkfiore.steerify.dev2" || Bundle.main.bundleURL.path.hasSuffix("/build/Steerify.app")
+            || Bundle.main.bundleURL.path.hasSuffix("/build/Steerify Dev.app") { return "dev" }
         return b == prodBundle ? "prod" : "dev"     // `swift run` has no bundle id: a dev build
     }
 

@@ -27,6 +27,8 @@ final class AppModel: ObservableObject {
     @Published var mockupOpen: MockupOpen?
     /// A choice's prototypes live, as big as the window (ChoiceLive.swift).
     @Published var choiceLive: ChoiceLiveOpen?
+    /// A decision deck, full window (Decks.swift).
+    @Published var deckOpen: DeckOpen?
     /// ⌘K palette.
     @Published var paletteOpen = false
     @Published var requestsListOpen = false           // Board › All Requests… (RequestsList.swift)
@@ -78,13 +80,15 @@ final class AppModel: ObservableObject {
     struct Toast: Equatable {
         let id = UUID(); let message: String; let projectId: String?; let ref: String?
         var undo: (() -> Void)? = nil
+        var undoLabel = "Undo"   // the action's word ("Copy fix" on an Intel tool)
         static func == (a: Toast, b: Toast) -> Bool { a.id == b.id }
     }
 
-    func showToast(_ message: String, projectId: String? = nil, ref: String? = nil, undo: (() -> Void)? = nil) {
-        let t = Toast(message: message, projectId: projectId, ref: ref, undo: undo)
+    func showToast(_ message: String, projectId: String? = nil, ref: String? = nil, undo: (() -> Void)? = nil,
+                   undoLabel: String = "Undo", seconds: Double = 7) {
+        let t = Toast(message: message, projectId: projectId, ref: ref, undo: undo, undoLabel: undoLabel)
         toast = t
-        DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in if self?.toast == t { self?.toast = nil } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in if self?.toast == t { self?.toast = nil } }
     }
 
     /// steerify.json changed (Claude, you, git): take the new repos / release / automation right away.
@@ -124,6 +128,7 @@ final class AppModel: ObservableObject {
     private var nudgeTimer: Timer?
     private var nudgePending = false
     private var liveTimer: Timer?
+    private var cloudTimer: Timer?
 
     /// Session states from hooks + moving answers forward: on every board change, state change, and once a minute.
     func startAutomation() {
@@ -150,6 +155,13 @@ final class AppModel: ObservableObject {
             MainActor.assumeIsolated { guard let self else { return }; for p in self.projects { Task { await self.checkLive(p) } } }
         }
         liveTimer?.tolerance = 60
+        // Cloud drafts (features / questions started in the cloud from the iPhone): merge them when the Mac is on too.
+        if !CommandLine.arguments.contains("--dry-sessions") && !CommandLine.arguments.contains("--scratch-writes") {
+            cloudTimer = Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.mergeCloudDrafts() }
+            }
+            cloudTimer?.tolerance = 30
+        }
         for p in projects { Task { await checkLive(p) } }
         for p in projects { _ = board(for: p) }       // watch every project's board, not only the open one
         statusWatcher?.refresh()
@@ -160,6 +172,7 @@ final class AppModel: ObservableObject {
         startGitHubInbox()
         startRelay()
         startBoardPublish()
+        startBoardGuard()
         UserActivity.start()
     }
 

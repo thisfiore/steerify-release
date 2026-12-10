@@ -243,28 +243,24 @@ struct TerminalOverlayLayer: View {
 
     // MARK: ② Recent screenshots
 
-    /// The recap on one or two lines: label + title, the first bullet, the age.
+    /// The recap under the terminal's header, in the header's look (request r261209-133401): the same pill as TERMINAL
+    /// (amber), the same tinted panel and padding, the title and the first bullet; no age line, a clear ✕.
     private func compactCard(_ r: SessionRecap) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Text("WHERE IT IS").font(Brand.label(8)).tracking(1).foregroundStyle(Brand.amber).fixedSize()
-                Text(r.title).font(.system(size: S(12), weight: .semibold)).foregroundStyle(Brand.cream).lineLimit(1)
-                Spacer(minLength: 4)
-                Text(age(r)).font(.system(size: S(9.5))).foregroundStyle(Brand.mute).fixedSize()
+        HStack(alignment: .center, spacing: S(8)) {
+            HeaderPill(text: "WHERE IT IS", systemImage: "location.fill", color: Brand.amber)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(r.title).font(.system(size: S(12.5), weight: .semibold)).foregroundStyle(Brand.cream).lineLimit(1)
+                if let b = r.bullets.first {
+                    Text(b).font(.system(size: S(11))).foregroundStyle(Brand.ink.opacity(0.85)).lineLimit(1)
+                }
             }
-            if let b = r.bullets.first {
-                Text(b).font(.system(size: S(11))).foregroundStyle(Brand.ink.opacity(0.85)).lineLimit(1)
-            }
+            Spacer(minLength: 4)
+            CloseTile(size: 18, help: "Hide the recap") { hideRecap() }
         }
-        .padding(.leading, 13).padding(.trailing, 28).padding(.vertical, 5)
+        .padding(.horizontal, S(12)).padding(.vertical, S(6))
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(hex: 0x14171c))
-        .overlay(alignment: .leading) { Rectangle().fill(Brand.amber).frame(width: 3) }
-        .overlay(alignment: .bottom) { Rectangle().fill(Brand.line2).frame(height: 1) }
-        .overlay(alignment: .trailing) {
-            Button { hideRecap() } label: { Image(systemName: "xmark").font(.system(size: S(8), weight: .bold)) }
-                .buttonStyle(SteerButton()).foregroundStyle(Brand.mute).padding(.trailing, 8).help("Hide the recap")
-        }
+        .background(ZStack { Brand.panel2; Brand.amber.opacity(0.07) })
+        .overlay(alignment: .bottom) { Rectangle().fill(Brand.amber.opacity(0.35)).frame(height: 1) }
         .onTapGesture { hideRecap() }
     }
 

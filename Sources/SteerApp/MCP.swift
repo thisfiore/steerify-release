@@ -56,11 +56,14 @@ enum SteerifyMCP {
          "description": "One board item with the user's verdict, notes, per-test notes and notes pinned on pictures. ref = test:<id> | choice:<id> | req:<id> | track:<slug> (roadmap chapter + items) | reqs:<slug> (requirements chapter).",
          "inputSchema": schema(["ref": str], ["ref"])],
         ["name": "deliver",
-         "description": "Put finished, tested work on the To test tab (same fields as deliver.mjs: id, title, area, status, kind (design = a mockup to approve, OK builds it | local = on the Mac / local server, OK sends it to the release | stage | prod = testable only once released: waits for the release, then comes back to To test), what, tested[], howTo[], tests[{label,url,check,img,focus?,result?}] (two tests per feature: at least one local test now and one with when: \"prod\" — the live address and what to check once released; it stays locked until the item is live, then comes back to To test; no prod test possible → noProd: \"<why>\"), shots[{img,caption,focus?}], issues[], repos[], road: <exact roadmap item text> or a list, choices: [ids of the choices this builds], reqs: [ids of the requirements this delivery meets], notesDone: [one line per note of the version before (get_item → user_notes order: card, tests, pinned), what you did, ≤ 8 words]). Always set road so Steerify can mark the roadmap when the user approves, choices when you built a choice (it then stops offering Build my pick), and reqs so the user's OK marks those requirements built. Same id = new version. what = 2–4 bullet lines (\"- Export button on Orders\\n- Uses your filters\"), each ≤ 6 words, no prose. Pictures full size and on the feature: crop each test picture to the feature at 2× (Retina), or give focus: [x,y,w,h] 0–1; never a whole window. An automated test run is never a screenshot of a terminal: give the test result: {cmd, passed, failed, skipped?, seconds?, before?: {passed, failed, error}, suites: [{name, passed, failed}]} with the real numbers and no img; Steerify draws it. Tests short and visual.",
+         "description": "Put finished, tested work on the To test tab (same fields as deliver.mjs: id, title, area, status, kind (design = a mockup to approve, OK builds it | local = on the Mac / local server, OK sends it to the release | stage | prod = testable only once released: waits for the release, then comes back to To test), what, tested[], howTo[], tests[{label,url,check,img,focus?,result?}] (two tests per feature: at least one local test now and one with when: \"prod\" — the live address and what to check once released; it stays locked until the item is live, then comes back to To test; no prod test possible → noProd: \"<why>\"), shots[{img,caption,focus?}], issues[], repos[], road: <exact roadmap item text> or a list, choices: [ids of the choices this builds], reqs: [ids of the requirements this delivery meets], notesDone: [one line per note of the version before (get_item → user_notes order: card, tests, pinned), what you did, ≤ 8 words]). Always set road so Steerify can mark the roadmap when the user approves, choices when you built a choice (it then stops offering Build my pick), and reqs so the user's OK marks those requirements built. Same id = new version, and a version 2+ needs why: \"note\" (the user's note or verdict) | \"bug\" (found after delivering) | \"scope\" (more added) | \"live\" (released); deliver refuses it without. what = 2–4 bullet lines (\"- Export button on Orders\\n- Uses your filters\"), each ≤ 6 words, no prose. Pictures full size and on the feature: crop each test picture to the feature at 2× (Retina), or give focus: [x,y,w,h] 0–1; never a whole window. An automated test run is never a screenshot of a terminal: give the test result: {cmd, passed, failed, skipped?, seconds?, before?: {passed, failed, error}, suites: [{name, passed, failed}]} with the real numbers and no img; Steerify draws it. Tests short and visual.",
          "inputSchema": schema(["item": ["type": "object"]], ["item"])],
         ["name": "ask_choice",
          "description": "Add a choice for the user to board.json decisions: {id, areas[], tags[], title, why, options:[{id,label,rec,points[],mock|shot|proto}]} with 2–4 options and exactly one rec:true. For UI choices use proto: a live prototype built with the project kit, \"protos/<choice id>.html?v=<A|B|C>\" (see kit/README.md in the board). For how something works (a flow, a pipeline, who does what) give each option a `scheme` instead of a mock: {title?, nodes: [{id, label (≤ 26 chars), sub? (≤ 34), who: you|mac|claude|board|user|phone|server|other, tag?}], edges: [[from, to, label?]], key?: the node the decision is about, note?: one line (≤ 110)}, and optionally the decision's `schemeToday` (how it works now); Steerify draws them all in one standard look (live, notes on the boxes). Every option needs pros and cons: `pros: [...]`, `cons: [...]` (short, ≤ 6 words each; shown ✓ green / ✕ red on Mac and iPhone), plus `points` for anything neutral. When one part of an option's picture or prototype is what decides, give the option `focus: [x, y, w, h]` (0–1 of the 16:10 screen) and `focusLabel` (≤ 6 words): the card zooms on it, the live view frames it. Keep building what does not depend on it.",
          "inputSchema": schema(["decision": ["type": "object"]], ["decision"])],
+        ["name": "ask_deck",
+         "description": "Put several topics of one feature or concept on the board as ONE deck: a presentation the user picks inside, page by page, then reviews and sends once. Use it instead of 3+ separate ask_choice calls for one feature. {deck: {id, title, why? (one line), pages: [{topic (short name, ≤ 24 chars; consecutive pages of one topic are grouped and counted together), id? (default <deck id>-<n>), title, why, options: [...]}]}} with 2–12 pages. Every page follows the choice standard (2–4 options, exactly one rec: true, pros and cons on each option) and every option is proposed with a visual shown full screen: `proto` (a UI mockup built with the board's kit, protos/<page id>.html?v=A), `scheme` (a logic scheme: {nodes, edges, key?, note?}, as in ask_choice) or `shot` (a real example picture). No `simple` pages and no text-only mocks in a deck: a yes/no question is its own ask_choice. Same deck id = a revision (pages keep their picks when their id stays). Nothing reaches you while the user is picking: you hear the whole set once, after Review → Send; read it with get_item deck:<id>.",
+         "inputSchema": schema(["deck": ["type": "object"]], ["deck"])],
         ["name": "set_roadmap_status",
          "description": "Set the status of a roadmap item (todo | wip | review | done | you). item = exact text or its slug. Mark done only with evidence (approved delivery, commit, deploy).",
          "inputSchema": schema(["item": str, "status": ["type": "string", "enum": ["todo", "wip", "review", "done", "you"]]], ["item", "status"])],
@@ -182,6 +185,12 @@ enum SteerifyMCP {
                         + wrong.map { "- " + $0 }.joined(separator: "\n")
                         + "\nThis project's environments: " + TestEnvs.describe(envs), true)
             }
+            // A new version says why, so the weekly review can name what causes second versions.
+            if let prev = deliveredItem(board, id: item["id"] as? String), item["keepVerdict"] == nil,
+               !ShipItem.whyNames.keys.contains(item["why"] as? String ?? "") {
+                return ("Not delivered: this is v\((prev["version"] as? Int ?? 1) + 1) of \(item["id"] as? String ?? "the item"). Say why with why: "
+                        + "\"note\" (the user's note or verdict) | \"bug\" (you found it after delivering) | \"scope\" (more was added) | \"live\" (released), and deliver again.", true)
+            }
             var r = node(board, "deliver.mjs", [jsonString(item)])
             // Two tests per feature: a local test now and a prod test once live (or a word on why not).
             if !r.1, ["local", "mac", nil].contains((item["kind"] as? String)?.lowercased()), item["keepVerdict"] == nil,
@@ -214,21 +223,7 @@ enum SteerifyMCP {
                 return ("decision needs id, title and 2–4 options", true)
             }
             guard opts.filter({ $0["rec"] as? Bool == true }).count == 1 else { return ("exactly one option needs rec: true", true) }
-            // Pros and cons on every option (chapter The core loop): `pros` / `cons` become ✓ / ✕ points; each option needs both.
-            if var os = d["options"] as? [[String: Any]] {
-                var missing: [String] = []
-                for i in os.indices {
-                    var pts = os[i]["points"] as? [String] ?? []
-                    pts += (os[i]["pros"] as? [String] ?? []).map { "✓ " + $0 } + (os[i]["cons"] as? [String] ?? []).map { "✕ " + $0 }
-                    os[i]["points"] = pts; os[i]["pros"] = nil; os[i]["cons"] = nil
-                    if !pts.contains(where: { $0.hasPrefix("✓") }) || !pts.contains(where: { $0.hasPrefix("✕") }) { missing.append("\(os[i]["id"] ?? "?")") }
-                }
-                if !missing.isEmpty { return ("Every option needs at least one pro and one con (pros: [...], cons: [...], or points starting with ✓ / ✕). Missing on: " + missing.joined(separator: ", "), true) }
-                d["options"] = os
-            }
-            // How something works: options carry a `scheme` spec, drawn by the scheme standard (SchemeStandard.swift).
-            if let problems = SchemeStandard.apply(&d, board: board) { return (problems, true) }
-            if let problems = ChoiceVisuals.problems(d, board: board) { return (problems, true) }
+            if let problems = prepareChoice(&d, board: board) { return (problems, true) }
             let r = editBoard(board, """
                 const d = \(jsonString(d)); d.added = d.added || new Date().toISOString().slice(0,10);
                 const from = \(jsonString(ProcessInfo.processInfo.environment["STEERIFY_ITEM"] ?? ""));
@@ -238,10 +233,77 @@ enum SteerifyMCP {
                   const old = b.decisions[i], m = (old.why || '').match(/\\br\\d{6}-\\d{6}\\b/);
                   if (old.from) d.from = old.from; else if (m) d.from = 'request:' + m[0];
                 }
+                if (i >= 0 && b.decisions[i].deck) { d.deck = b.decisions[i].deck; d.topic = b.decisions[i].topic }   // a deck page revised alone stays in its deck
                 if (i >= 0) { d.revisedAt = new Date().toISOString(); b.decisions[i] = d } else b.decisions.push(d);
                 out = (i >= 0 ? 'revised ' : 'added ') + d.id;
                 """)
             if !r.1 { ui(["action": "focus", "ref": "choice:\(d["id"]!)", "message": "New choice: \(d["title"]!)", "board": board]) }
+            return r
+        case "ask_deck":
+            guard let deck = a["deck"] as? [String: Any], let id = deck["id"] as? String, !id.isEmpty, let title = deck["title"] as? String, !title.isEmpty,
+                  let rawPages = deck["pages"] as? [[String: Any]] else { return ("deck needs id, title and pages", true) }
+            guard (2...12).contains(rawPages.count) else { return ("a deck has 2–12 pages (has \(rawPages.count)); a single question is ask_choice", true) }
+            let existing = (BoardFiles.json(board, "board.json") as? [String: Any])?["decisions"] as? [[String: Any]] ?? []
+            var pages: [[String: Any]] = [], errs: [String] = [], ids = Set<String>(), topics: [String] = []
+            for (i, raw) in rawPages.enumerated() {
+                var p = raw
+                let w = "page \(i + 1)"
+                let pid = (p["id"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "\(id)-\(i + 1)"
+                p["id"] = pid
+                let topic = (p["topic"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+                if topic.isEmpty { errs.append("\(w): needs a topic (the group it is counted in)") }
+                else if topic.count > 24 { errs.append("\(w): topic too long (\(topic.count) > 24)") }
+                else if topics.last != topic { if topics.contains(topic) { errs.append("\(w): topic \"\(topic)\" comes back after another topic: keep a topic's pages together") }; topics.append(topic) }
+                if !ids.insert(pid).inserted { errs.append("\(w): page id \(pid) twice") }
+                if let e = existing.first(where: { $0["id"] as? String == pid }), e["deck"] as? String != id { errs.append("\(w): id \(pid) is already a choice on the board") }
+                guard (p["title"] as? String)?.isEmpty == false, let opts = p["options"] as? [[String: Any]], (2...4).contains(opts.count) else {
+                    errs.append("\(w): needs title and 2–4 options"); continue
+                }
+                if opts.filter({ $0["rec"] as? Bool == true }).count != 1 { errs.append("\(w): exactly one option needs rec: true") }
+                // Every option is proposed with a visual, shown full screen: a UI mockup, a logic scheme or a real picture.
+                if p["simple"] as? Bool == true { errs.append("\(w): no simple pages in a deck (a yes/no question is its own ask_choice)") }
+                for o in opts where !(o["proto"] is String) && !(o["scheme"] is [String: Any]) && !(o["shot"] is String) {
+                    errs.append("\(w), option \(o["id"] ?? "?"): no visual. Give it a proto (UI mockup), a scheme (logic scheme) or a shot (picture)")
+                }
+                p["simple"] = nil; p["deck"] = id; p["topic"] = topic
+                pages.append(p)
+            }
+            if !errs.isEmpty { return ("Deck not added:\n- " + errs.joined(separator: "\n- "), true) }
+            // Each page meets the choice standard (pros and cons, the scheme standard, pictures that exist). Nothing is
+            // written before every page passes, except the scheme pages of the pages that did (rewritten on the retry).
+            for i in pages.indices {
+                if let problems = prepareChoice(&pages[i], board: board) { return ("Deck not added, page \(i + 1) (\(pages[i]["id"] ?? "")): " + problems, true) }
+            }
+            var entry: [String: Any] = ["id": id, "title": title]
+            if let why = deck["why"] as? String, !why.isEmpty { entry["why"] = why }
+            let r = editBoard(board, """
+                const deck = \(jsonString(entry)), pages = \(jsonString(pages)), now = new Date().toISOString(), day = now.slice(0,10);
+                const from = \(jsonString(ProcessInfo.processInfo.environment["STEERIFY_ITEM"] ?? ""));
+                b.decks = b.decks || []; b.decisions = b.decisions || [];
+                const canon = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(n => [n, x[n]])) : x);
+                const at = b.decks.findIndex(x => x.id === deck.id), old = at >= 0 ? b.decks[at] : null;
+                deck.from = (old && old.from) || from || undefined; deck.added = (old && old.added) || day; if (old) deck.revisedAt = now;
+                deck.topics = [];
+                for (const p of pages) {
+                  const t = deck.topics[deck.topics.length - 1];
+                  if (t && t.name === p.topic) t.pages.push(p.id); else deck.topics.push({ name: p.topic, pages: [p.id] });
+                }
+                const keep = new Set(pages.map(p => p.id));
+                b.decisions = b.decisions.filter(x => x.deck !== deck.id || keep.has(x.id));   // pages a revision dropped
+                for (const p of pages) {
+                  if (deck.from) p.from = deck.from;
+                  const i = b.decisions.findIndex(x => x.id === p.id);
+                  if (i >= 0) {
+                    const same = canon({ ...b.decisions[i], added: 0, revisedAt: 0, from: 0 }) === canon({ ...p, added: 0, revisedAt: 0, from: 0 });
+                    p.added = b.decisions[i].added || day;
+                    if (same) { if (b.decisions[i].revisedAt) p.revisedAt = b.decisions[i].revisedAt } else p.revisedAt = now;   // an unchanged page keeps its pick
+                    b.decisions[i] = p;
+                  } else { p.added = day; b.decisions.push(p) }
+                }
+                if (old) b.decks[at] = deck; else b.decks.push(deck);
+                out = (old ? 'revised deck ' : 'added deck ') + deck.id + ': ' + pages.length + ' pages in ' + deck.topics.length + ' topics (' + deck.topics.map(t => t.name + ' ' + t.pages.length).join(', ') + ')';
+                """)
+            if !r.1 { ui(["action": "focus", "ref": "deck:\(id)", "message": "New deck: \(title)", "board": board]) }
             return r
         case "set_roadmap_status":
             guard let item = a["item"] as? String, let st = a["status"] as? String else { return ("item and status are required", true) }
@@ -616,6 +678,26 @@ enum SteerifyMCP {
         (try? JSONSerialization.data(withJSONObject: v, options: [.fragmentsAllowed])).flatMap { String(data: $0, encoding: .utf8) } ?? "null"
     }
 
+    /// The choice standard, shared by ask_choice and every page of ask_deck: `pros` / `cons` become ✓ / ✕ points (each
+    /// option needs both), schemes are checked and drawn (SchemeStandard), every option shows something (ChoiceVisuals).
+    /// Returns what is wrong, or nil when the choice is ready to write.
+    private static func prepareChoice(_ d: inout [String: Any], board: String) -> String? {
+        if var os = d["options"] as? [[String: Any]] {
+            var missing: [String] = []
+            for i in os.indices {
+                var pts = os[i]["points"] as? [String] ?? []
+                pts += (os[i]["pros"] as? [String] ?? []).map { "✓ " + $0 } + (os[i]["cons"] as? [String] ?? []).map { "✕ " + $0 }
+                os[i]["points"] = pts; os[i]["pros"] = nil; os[i]["cons"] = nil
+                if !pts.contains(where: { $0.hasPrefix("✓") }) || !pts.contains(where: { $0.hasPrefix("✕") }) { missing.append("\(os[i]["id"] ?? "?")") }
+            }
+            if !missing.isEmpty { return "Every option needs at least one pro and one con (pros: [...], cons: [...], or points starting with ✓ / ✕). Missing on: " + missing.joined(separator: ", ") }
+            d["options"] = os
+        }
+        // How something works: options carry a `scheme` spec, drawn by the scheme standard (SchemeStandard.swift).
+        if let problems = SchemeStandard.apply(&d, board: board) { return problems }
+        return ChoiceVisuals.problems(d, board: board)
+    }
+
     /// Edit board.json with node, keeping its own formatting (1-space JSON) so diffs stay small.
     private static func editBoard(_ board: String, _ js: String) -> (String, Bool) {
         let script = """
@@ -664,8 +746,13 @@ enum SteerifyMCP {
             if pick == nil { toTest.append("- test:\(id) — \(title)") }
             else if pick == "refine" || pick == "broken" { waiting.append("- test:\(id) — \(title) [\(pick!)] \((v["note"] as? String ?? "").prefix(160))") }
         }
-        let open = (b["decisions"] as? [[String: Any]] ?? []).filter { dec[$0["id"] as? String ?? ""] == nil }
+        // A deck's pages are answered inside the deck: they are listed as one line, never as open choices.
+        let open = (b["decisions"] as? [[String: Any]] ?? []).filter { dec[$0["id"] as? String ?? ""] == nil && $0["deck"] == nil }
             .map { "- choice:\($0["id"] ?? "") — \($0["title"] ?? "")" }
+        let decks = (b["decks"] as? [[String: Any]] ?? []).map { d -> String in
+            let st = deckState(d, decisions: b["decisions"] as? [[String: Any]] ?? [], dec: dec)
+            return "- deck:\(d["id"] ?? "") — \(d["title"] ?? "") [\(st.picked) of \(st.total) picked · \(st.sent != nil ? "SENT: read it with get_item" : "the user is still picking, nothing to build yet")]"
+        }
         var road: [String] = []
         for t in b["tracks"] as? [[String: Any]] ?? [] {
             for it in t["items"] as? [[Any]] ?? [] where ["wip", "you", "review"].contains(it.count > 1 ? (it[1] as? String ?? "") : "") {
@@ -675,10 +762,27 @@ enum SteerifyMCP {
         lines.append("TO TEST (\(toTest.count))"); lines += toTest.prefix(15)
         lines.append("\nWAITING ON CLAUDE: refine/broken (\(waiting.count))"); lines += waiting.prefix(15)
         lines.append("\nOPEN CHOICES (\(open.count))"); lines += open.prefix(15)
+        if !decks.isEmpty { lines.append("\nDECKS (\(decks.count))"); lines += decks.prefix(10) }
         lines.append("\nROADMAP in progress / review / waiting on the user (\(road.count))"); lines += road.prefix(25)
         let tasks = TaskStore.summary(board)
         if !tasks.isEmpty { lines.append("\nTASKS (\(tasks.count))"); lines += tasks.prefix(15) }
         return lines.joined(separator: "\n")
+    }
+
+    /// Where a deck stands: its pages in order, how many are picked (for their current revision), and when the user
+    /// sent it (decisions.json `choices["deck:<id>"] = {pick: "sent", at}`; a revision after that reopens it).
+    static func deckState(_ deck: [String: Any], decisions: [[String: Any]], dec: [String: Any]) -> (pages: [[String: Any]], picked: Int, total: Int, sent: String?) {
+        let ids = (deck["topics"] as? [[String: Any]] ?? []).flatMap { $0["pages"] as? [String] ?? [] }
+        let pages = ids.compactMap { id in decisions.first { $0["id"] as? String == id } }
+        let picked = pages.filter { p in
+            guard let v = dec[p["id"] as? String ?? ""] as? [String: Any], v["pick"] != nil, v["parked"] as? Bool != true else { return false }
+            if let r = p["revisedAt"] as? String, let at = v["at"] as? String, at < r { return false }
+            return true
+        }.count
+        let s = dec["deck:" + (deck["id"] as? String ?? "")] as? [String: Any]
+        var sent = (s?["pick"] as? String) == "sent" ? s?["at"] as? String : nil
+        if let at = sent, let r = deck["revisedAt"] as? String, at < r { sent = nil }
+        return (pages, picked, pages.count, sent)
     }
 
     private static func getItem(_ ref: String, _ board: String) -> (String, Bool) {
@@ -720,6 +824,21 @@ enum SteerifyMCP {
                     out["how_to_read_the_notes"] = "Every note is a required change, whatever the pick. pick ok + notes = OK once the notes are applied: apply them (small changes), test, then release; a note bigger than a tweak → re-deliver for a new check. pick refine / broken / none → fix them and re-deliver with the same id. Pinned: open img, look at x/y (0–1 from the top-left). Say per note what you did: on the re-delivery set notesDone = one short line per note (≤ 8 words), in this order: card, tests by number, pinned. The new version starts clean and shows them as processed."
                 }
             }
+            // Shared with teammates (ShareTest.swift, choice share-test-result "use"): their marks per test. Advice until
+            // the user presses "Use <name>'s answer", which copies them into the verdict / user_notes above.
+            if let rd = FileManager.default.contents(atPath: (board as NSString).appendingPathComponent("reviews.json")),
+               let ro = (try? JSONSerialization.jsonObject(with: rd)) as? [String: Any], let sh = ro["test:" + parts[1]] as? [String: Any],
+               let ans = sh["answers"] as? [[String: Any]], !ans.isEmpty {
+                let labels = (it["tests"] as? [[String: Any]] ?? []).map { $0["label"] as? String ?? "" }
+                out["teammates"] = ans.map { a -> [String: Any] in
+                    let marks = (a["marks"] as? [String: Any] ?? [:]).compactMap { k, m -> [String: Any]? in
+                        guard let i = Int(k), let m = m as? [String: Any] else { return nil }
+                        return ["test": i + 1, "label": i < labels.count ? labels[i] : "", "ok": m["ok"] ?? false, "note": m["note"] ?? ""]
+                    }.sorted { ($0["test"] as? Int ?? 0) < ($1["test"] as? Int ?? 0) }
+                    return ["name": a["name"] ?? "", "version": a["v"] ?? 1, "tests": marks, "note": a["note"] ?? "", "at": a["at"] ?? ""]
+                }
+                out["about_teammates"] = "Teammates who tried this card from its shared link (version = the card version they tested). Advice: the user's verdict and user_notes decide; a teammate's answer the user used is already copied there. Older versions: context only."
+            }
             // Notes of an older version: already processed by an earlier delivery. Apart, never to act on again.
             let tl = (it["tests"] as? [[String: Any]] ?? []).map { $0["label"] as? String ?? "" }
             if let pn = BoardStore.previousNotes(entry: ver, version: cur, testLabels: tl, done: it["notesDone"] as? [String] ?? []), !pn.notes.isEmpty {
@@ -729,6 +848,30 @@ enum SteerifyMCP {
                 out["previous_notes"] = j
                 out["about_previous_notes"] = "Notes on v\(pn.v ?? cur - 1), processed by this version (done = what it said it did). Context only: act on user_notes."
             }
+        case "deck":
+            guard let d = (b["decks"] as? [[String: Any]] ?? []).first(where: { $0["id"] as? String == parts[1] }) else { return ("no deck \(parts[1])", true) }
+            let st = deckState(d, decisions: b["decisions"] as? [[String: Any]] ?? [], dec: dec)
+            out["deck"] = d; out["picked"] = "\(st.picked) of \(st.total)"; out["sent"] = st.sent ?? NSNull()
+            out["pages"] = st.pages.map { p -> [String: Any] in
+                let pid = p["id"] as? String ?? "", v = dec[pid] as? [String: Any] ?? [:]
+                let opts = p["options"] as? [[String: Any]] ?? []
+                var row: [String: Any] = ["id": pid, "topic": p["topic"] ?? "", "title": p["title"] ?? "",
+                                          "options": opts.map { "\($0["id"] ?? ""): \($0["label"] ?? "")" }]
+                var stale = false
+                if let r = p["revisedAt"] as? String, let at = v["at"] as? String, at < r { stale = true }
+                if !stale, let pick = v["pick"] {
+                    row["pick"] = pick
+                    if let o = opts.first(where: { $0["id"] as? String == pick as? String }) { row["pick_label"] = o["label"] ?? "" }
+                    if let n = v["note"] as? String, !n.isEmpty { row["note"] = n }
+                    if let m = v["mix"] as? [String], !m.isEmpty { row["mix"] = m }
+                }
+                if !stale, let pins = v["pins"] as? [[String: Any]], !pins.isEmpty { row["pinned_notes"] = "\(pins.count): read them with get_item choice:\(pid)" }
+                return row
+            }
+            if let n = (dec["deck:" + parts[1]] as? [String: Any])?["note"] as? String, !n.isEmpty { out["note"] = n }
+            out["how_to_read_the_deck"] = st.sent != nil
+                ? "The user reviewed the deck and sent it: build from the whole set, in one piece of work. Per page: pick = the chosen option id, mix = other options to blend in, note = how. A page without pick was left open on purpose: ask it again alone (ask_choice) only if you cannot build without it. Deliver with choices: [every page id you built]."
+                : "Not sent yet: the user is still picking (picks are saved as they go and may change). Build nothing from it. You hear the whole set once, when they press Send on the Review page."
         case "choice":
             guard let d = (b["decisions"] as? [[String: Any]] ?? []).first(where: { $0["id"] as? String == parts[1] }) else { return ("no choice \(parts[1])", true) }
             var slim = d; slim["options"] = (d["options"] as? [[String: Any]] ?? []).map { o in o.filter { $0.key != "mock" } }

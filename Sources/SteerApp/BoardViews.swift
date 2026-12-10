@@ -74,6 +74,7 @@ struct PixelIcon: View {
         "claude": ["....#....", ".#..#..#.", "..#.#.#..", "...###...", "#########", "...###...", "..#.#.#..", ".#..#..#.", "....#...."],
         "jolly": ["..#####..", ".#######.", ".#..#..#.", ".#######.", "..##.##..", "...###...", "#.......#", ".##...##.", "...###..."],   // skull + crossbones (Update, choice update-icon)
         "update": ["..#####..", ".#.....#.", "#.......#", "#.....###", "#......#.", "###......", ".#.....#.", "..#.....#", "..#####.."],
+        "cross": [".........", ".##...##.", ".###.###.", "..#####..", "...###...", "..#####..", ".###.###.", ".##...##.", "........."],
         "check": [".........", "........#", ".......##", "#.....##.", "##...##..", ".##.##...", "..###....", "...#.....", "........."],
         "phone": ["..#####..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#.#.#..", "..#####.."],
     ]
@@ -172,6 +173,7 @@ struct BoardScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             // The TabBar lives in ContentView, across the full window (board + sessions).
+            BoardGuardBar(board: board)      // git set the live board aside: say so on every tab
             if tab != .ready { NextStrip(board: board, openReady: { tab = .ready }, openTab: { tab = $0 }).padding(.top, 6).padding(.bottom, 4) }
             if tab == .release {
                 ReleaseScreen(board: board)
@@ -204,6 +206,7 @@ struct BoardScreen: View {
                     }
                     .padding(12)
                 }
+                .toastRoom()
                 // The list may only just have appeared (jump from Ready / Tasks / Release): scroll once it is there.
                 .onAppear { scroll(proxy) }
                 .onChange(of: pendingScroll) { _, _ in scroll(proxy) }
@@ -218,6 +221,18 @@ struct BoardScreen: View {
         .onChange(of: model.focus) { _, f in
             guard let f, f.projectId == board.project.id else { return }
             if f.ref.hasPrefix("test:") { testLayout = "list" }   // a jump to a card opens it in full
+            // A deck, or a page of one: the deck opens full window on that page (Decks.swift).
+            if f.ref.hasPrefix("deck:") || f.ref.hasPrefix("choice:") {
+                let id = String(f.ref.split(separator: ":", maxSplits: 1).last ?? "")
+                let page = f.ref.hasPrefix("choice:") ? board.decisions.first { $0.id == id } : nil
+                if let dk = board.deck(page?.deck ?? (f.ref.hasPrefix("deck:") ? id : "")) {
+                    tab = .choice
+                    var o = board.deckResume(dk)
+                    if let page, let i = board.pages(of: dk).firstIndex(where: { $0.id == page.id }) { o.page = i; o.review = false }
+                    model.deckOpen = o
+                    return
+                }
+            }
             let kind = String(f.ref.split(separator: ":").first ?? "")
             // Requirements have no tab: a requirement (or its group) opens its chapter on the roadmap, rules unfolded.
             if let t = BoardTab(rawValue: ["track", "req", "reqs"].contains(kind) ? "road" : kind) { tab = t }
@@ -269,14 +284,17 @@ struct BoardScreen: View {
             }
             if ships.isEmpty { EmptyBoard(projectId: board.project.id, title: state == "open" ? "NOTHING TO TEST" : "NOTHING HERE", line: "Claude is either working or sleeping.", kind: .test) }
         case .choice:
-            let all = choices
+            // A deck's pages are answered inside the deck: one card per deck, never a card per page (Decks.swift).
+            let decks = board.decks.filter { state == "all" || (state == "open") == (board.deckSent($0) == nil) && state != "parked" }.filter { !board.pages(of: $0).isEmpty }
+            let all = choices.filter { d in d.deck.flatMap(board.deck) == nil }
+            ForEach(decks) { DeckCard(board: board, deck: $0).id("deck:" + $0.id).flash("deck:" + $0.id) }
             if !all.isEmpty { OnbFirstCard(kind: .choice) }   // first time: what picking does
             let tall = all.filter { !board.isDecided($0) }, folded = all.filter { board.isDecided($0) }
             ForEach(tall) { DecisionCard(board: board, d: $0).id("choice:" + $0.id).flash("choice:" + $0.id) }
             if !folded.isEmpty {
                 LazyVStack(spacing: 10) { ForEach(folded) { DecisionCard(board: board, d: $0).id("choice:" + $0.id).flash("choice:" + $0.id) } }
             }
-            if all.isEmpty { EmptyBoard(projectId: board.project.id, title: "NO OPEN CHOICES", line: "You are, briefly, unblocking no one.", kind: .choice) }
+            if all.isEmpty && decks.isEmpty { EmptyBoard(projectId: board.project.id, title: "NO OPEN CHOICES", line: "You are, briefly, unblocking no one.", kind: .choice) }
         case .req:
             ForEach(reqGroups, id: \.self) { g in ReqGroupView(board: board, group: g, items: reqs.filter { $0.group == g }) }
             if reqs.isEmpty { EmptyBoard(projectId: board.project.id, title: "NOTHING TO REVIEW", line: "Every requirement has an answer. Suspicious, but nice.", kind: .req) }
@@ -1086,7 +1104,8 @@ struct ShipCard: View {
                 }
                 KindPill(kind: item.kind)
                 if item.status != "local" { Pill(text: item.status.replacingOccurrences(of: "-", with: " "), color: item.status == "live" ? Brand.green : Brand.mute) }
-                Text("\(board.areaName(item.area)) · v\(item.version)").font(.system(size: S(11))).foregroundStyle(Brand.mute).fixedSize()
+                Text("\(board.areaName(item.area)) · v\(item.version)" + (item.version > 1 ? ShipItem.whyNames[item.why].map { " · " + $0 } ?? "" : ""))
+                    .font(.system(size: S(11))).foregroundStyle(Brand.mute).fixedSize()
                 SessionChip(projectId: board.project.id, ref: "test:" + item.id)
             }
             if let pn = board.processedNotes(item), let ov = pn.v {
@@ -1109,6 +1128,7 @@ struct ShipCard: View {
                 }
             }.help(BoardText.plain(item.what))
             KindLine(kind: item.kind, waits: state == .afterRelease, live: item.status == "live", prodTests: item.tests.contains(where: \.prod))
+            ShareTestBar(board: board, item: item)   // a teammate tries the stage / prod tests (ShareTest.swift)
 
             if state == .toTest || state == .retest { ShotIssues(board: board, item: item) }
             let pinCount = board.pins("test:" + item.id).count
@@ -1175,31 +1195,89 @@ struct ShipCard: View {
                 }.padding(.top, 4)
             } label: { Text("Details").font(.system(size: S(11.5))).foregroundStyle(Brand.mute) }
 
-            let notes = board.shipNotes(item)
-            NotesForClaude(notes: notes, pick: pick)
-            HStack(spacing: 6) {
-                verdictButton("ok", notes.isEmpty ? "✓ OK" : "✓ OK + notes", Brand.green, pick)
-                verdictButton("refine", "↻ Refine", Brand.amber, pick)
-                verdictButton("broken", "✕ Broken", Brand.red, pick)
-                Spacer()
-                if state == .waiting {
-                    ActionButton(title: "Fix my notes", primary: true) { model.start(projectId: board.project.id, item: ref, intent: .fix) }
-                }
-                if (pick == "ok" && item.status != "live" && item.releases) || state == .afterRelease {
-                    // Ship its product with all its ready items, through the one ship sheet (choice ship-by-product).
-                    if let ship = model.shipLabel(item, in: board.project) {
-                        ProductChip(product: ship.product)
-                        ActionButton(title: ship.title, icon: "ship", primary: true) { model.askShip(item: item, in: board.project) }
-                            .help("Ship \(ship.product.name) with its \(ship.count) ready item\(ship.count == 1 ? "" : "s"), this one included")
-                    } else {
-                        ActionButton(title: state == .afterRelease ? "Release to test" : notes.isEmpty ? "Release" : "Apply notes + release", icon: "ship", primary: true) { model.start(projectId: board.project.id, item: ref, intent: .release) }
-                    }
-                }
-                ClaudeButton(title: "Open with Claude") { model.start(projectId: board.project.id, item: ref, intent: .look) }
-            }
-            // Note only: never re-write the verdict from an older render (OK pressed while the note was still saving).
-            NoteField(placeholder: "Note for Claude (what to change)…", initial: board.shipNote(item), marked: !board.shipNote(item).isEmpty) { board.setShip(item, pick: nil, note: $0) }
+            verdictBar(pick: pick, state: state)
         }
+    }
+
+    /// Your verdict, as one bar, the same shape as a choice's answer bar (request r261205-180247): the note
+    /// (at most 620 pt wide), the verdicts, then the next step and Discuss on the right.
+    /// One filled button at a time: OK before you answer, then the next step (Fix my notes / Release).
+    private func verdictBar(pick: String?, state: BoardStore.ShipState) -> some View {
+        let notes = board.shipNotes(item)
+        let tint: Color = pick == "ok" ? Brand.green : pick == "broken" ? Brand.red : Brand.amber
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("YOUR VERDICT").font(Brand.label(9)).tracking(0.9).foregroundStyle(tint)
+                Text(verdictSummary(pick, notes: notes.count)).font(.system(size: S(12.5), weight: .semibold))
+                    .foregroundStyle(pick == nil ? Brand.mute : Brand.cream).lineLimit(1)
+                Spacer()
+            }
+            NotesForClaude(notes: notes, pick: pick)
+            HStack(alignment: .center, spacing: 12) {
+                // Note only: never re-write the verdict from an older render (OK pressed while the note was still saving).
+                NoteField(placeholder: "Note for Claude (what to change)…", initial: board.shipNote(item), marked: !board.shipNote(item).isEmpty) { board.setShip(item, pick: nil, note: $0) }
+                    .frame(minWidth: S(160), maxWidth: S(620))
+                // ① The verdicts keep their place and the main one its full label; the note shrinks first.
+                ViewThatFits(in: .horizontal) {
+                    verdicts(pick, notes: !notes.isEmpty, compact: false)
+                    verdicts(pick, notes: !notes.isEmpty, compact: true)
+                }
+                .layoutPriority(2)
+                Spacer(minLength: 0)
+                // ② The next step is never cut either; the product chip and Discuss give way: chip, then "Discuss" → its spark.
+                ViewThatFits(in: .horizontal) {
+                    nextActions(pick: pick, state: state, notes: !notes.isEmpty, chip: true, discuss: "Discuss")
+                    nextActions(pick: pick, state: state, notes: !notes.isEmpty, chip: false, discuss: "Discuss")
+                    nextActions(pick: pick, state: state, notes: !notes.isEmpty, chip: false, discuss: "")
+                }
+                .layoutPriority(1)
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 14).fill(pick == nil ? Brand.amberDim.opacity(0.4) : tint.opacity(0.06)))
+    }
+
+    private func verdictSummary(_ pick: String?, notes: Int) -> String {
+        let n = notes > 0 ? " · \(notes) note\(notes == 1 ? "" : "s")" : ""
+        switch pick {
+        case "ok": return "OK" + n
+        case "refine": return "Refine" + n
+        case "broken": return "Broken" + n
+        default: return suggested == "ok" ? "your tests say OK" : suggested == "refine" ? "your tests say Refine" : "not answered yet"
+        }
+    }
+
+    private func verdicts(_ pick: String?, notes: Bool, compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            // OK always keeps a label ("+ notes" goes first when the bar is narrow and OK is not your answer).
+            verdictButton("ok", notes && !(compact && pick != nil && pick != "ok") ? "OK + notes" : "OK", "check", Brand.green, pick, compact: false)
+            verdictButton("refine", "Refine", "update", Brand.amber, pick, compact: compact)
+            verdictButton("broken", "Broken", "cross", Brand.red, pick, compact: compact)
+        }
+        .fixedSize()
+    }
+
+    /// What comes after the verdict (the bar's main CTA once you answered), then Discuss.
+    private func nextActions(pick: String?, state: BoardStore.ShipState, notes: Bool, chip: Bool, discuss: String) -> some View {
+        HStack(spacing: 12) {
+            if state == .waiting {
+                PixelCTA(title: "Fix my notes", color: Brand.claude, icon: "claude") { model.start(projectId: board.project.id, item: ref, intent: .fix) }
+                    .help("Start Claude on your notes")
+            }
+            if (pick == "ok" && item.status != "live" && item.releases) || state == .afterRelease {
+                // Ship its product with all its ready items, through the one ship sheet (choice ship-by-product).
+                if let ship = model.shipLabel(item, in: board.project) {
+                    if chip { ProductChip(product: ship.product) }
+                    PixelCTA(title: ship.title, icon: "ship") { model.askShip(item: item, in: board.project) }
+                        .help("Ship \(ship.product.name) with its \(ship.count) ready item\(ship.count == 1 ? "" : "s"), this one included")
+                } else {
+                    PixelCTA(title: state == .afterRelease ? "Release to test" : notes ? "Apply notes + release" : "Release", icon: "ship") { model.start(projectId: board.project.id, item: ref, intent: .release) }
+                }
+            }
+            ClaudeButton(title: discuss) { model.start(projectId: board.project.id, item: ref, intent: .look) }
+                .help("Talk this item through with Claude")
+        }
+        .fixedSize()
     }
 
     private var ref: ItemRef { var r = ItemRef(ref: "test:" + item.id)!; r.title = item.title; r.area = item.area; return r }
@@ -1229,14 +1307,18 @@ struct ShipCard: View {
         return fb.values.filter(\.ok).count == item.tests.count ? "ok" : nil
     }
 
-    private func verdictButton(_ k: String, _ title: String, _ c: Color, _ pick: String?) -> some View {
-        let sug = suggested == k
-        return Button { board.setShip(item, pick: k) } label: {
-            Text(sug ? title + "  · suggested" : title).font(.system(size: S(11.5), weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 5)
-                .foregroundStyle(pick == k ? Color.black : c)
-                .background(RoundedRectangle(cornerRadius: 9).fill(pick == k ? c : sug ? c.opacity(0.15) : .clear))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(c.opacity(sug ? 1 : 0.7), lineWidth: sug ? 1.5 : 1))
-        }.buttonStyle(SteerButton())
+    /// One verdict, in the pixel button family. Filled = the one to press now (OK, or what your tests point to) while
+    /// nothing is answered; your answer stays lit (dim fill, its colour); the others are outlined.
+    @ViewBuilder private func verdictButton(_ k: String, _ title: String, _ icon: String, _ c: Color, _ pick: String?, compact: Bool) -> some View {
+        let main = pick == nil && (suggested ?? "ok") == k
+        if pick == k || main {
+            PixelCTA(title: title, color: c, icon: icon, selected: pick == k) { board.setShip(item, pick: k) }   // never icon-only
+                .help(pick == k ? "Your verdict" : suggested == k ? "What your test answers point to" : title)
+        } else {
+            Button { board.setShip(item, pick: k) } label: {
+                PixelGhost(title: compact ? "" : title, icon: icon, color: c, stroke: c.opacity(0.55), large: true)
+            }.buttonStyle(SteerButton()).help(title)
+        }
     }
 
     @ViewBuilder private func section(_ h: String, _ lines: [String], _ c: Color) -> some View {
@@ -1393,8 +1475,16 @@ struct TestRow: View {
 /// HTML mockups stay HTML: a web view is created only while a mockup is open.
 struct MockView: NSViewRepresentable {
     let dir: String; let option: BoardOption
+    /// Set: ⌘-click (or a tap on a scheme box) asks for a note on that spot, like a live prototype (ChoiceLiveWeb).
+    var onNote: ((LiveNoteSpot) -> Void)? = nil
     func makeNSView(context: Context) -> WKWebView {
-        let w = WKWebView()
+        let cfg = WKWebViewConfiguration()
+        if onNote != nil {
+            cfg.userContentController.addUserScript(WKUserScript(source: ChoiceLiveWeb.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            cfg.userContentController.add(context.coordinator, name: "steerNote")
+        }
+        context.coordinator.onNote = onNote
+        let w = WKWebView(frame: .zero, configuration: cfg)
         let base = URL(fileURLWithPath: dir, isDirectory: true)
         if let p = option.proto {
             w.loadFileURL(MockSnapshots.protoURL(p, base: base), allowingReadAccessTo: base)
@@ -1403,7 +1493,11 @@ struct MockView: NSViewRepresentable {
         }
         return w
     }
-    func updateNSView(_ w: WKWebView, context: Context) {}
+    func updateNSView(_ w: WKWebView, context: Context) { context.coordinator.onNote = onNote }
+    static func dismantleNSView(_ w: WKWebView, coordinator: ChoiceLiveWeb.Coord) {
+        w.configuration.userContentController.removeScriptMessageHandler(forName: "steerNote")
+    }
+    func makeCoordinator() -> ChoiceLiveWeb.Coord { ChoiceLiveWeb.Coord() }
 }
 
 // MARK: - Requirements
@@ -2265,6 +2359,7 @@ struct TestChapter: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }.help(c)
             }
+            TeammateMarks(board: board, item: item, index: index)   // what teammates marked on a shared link
             // One full-width button that says where the test runs (request r261127-184321); no link → the picture.
             let raw = test.url.map { TestEnvs.boardFile($0, board: board.project.boardDir) ?? $0 }
             let place = TestWhere.of(raw, item: item, envs: TestEnvs.load(board.project.boardDir))

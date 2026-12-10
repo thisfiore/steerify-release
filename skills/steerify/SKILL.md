@@ -24,7 +24,7 @@ Steerify sets these in the session's environment (read them with `echo $STEERIFY
 
 Board folder files (plain JSON, never reformat them; keep their indentation; stage only your own changes):
 
-- `board.json` — written by Claude: `decisions` (choices), `requirements`, `tracks` (roadmap), `facts`, `links`.
+- `board.json` — written by Claude: `decisions` (choices), `decks` (decision decks: `{id, title, topics: [{name, pages: [choice ids]}]}`; a page is a choice carrying `deck` + `topic`), `requirements`, `tracks` (roadmap), `facts`, `links`.
   Older boards may use other keys (e.g. `product`, `ship`): read what is there, don't migrate silently.
 - `decisions.json` — written by the user's clicks (a choice answer may carry `mix`: other option ids to blend into the
   pick, with the note saying how; build the combination, not just the pick): `choices[<decisionId>] = {pick, note}`,
@@ -43,7 +43,7 @@ Board folder files (plain JSON, never reformat them; keep their indentation; sta
 ## The Steerify MCP (use it when it is there)
 
 Sessions started by Steerify have an MCP server named **steerify**. Prefer its tools over editing board files:
-`board_summary`, `get_item` (verdict, notes, pinned picture notes), `deliver` (To test), `ask_choice`,
+`board_summary`, `get_item` (verdict, notes, pinned picture notes), `deliver` (To test), `ask_choice`, `ask_deck` (several topics of one feature as one deck),
 `add_mockup`, `set_roadmap_status`, `set_roadmap_kind`, `set_release_config`, `set_environments`, `feedback_setup` (the Feedback standard: inbox, brand, public chapters), `add_roadmap_item`, `add_chapter`, `add_task`, `finish_task`, `update_request`, `add_request` (file a request for later, e.g. what came out of a discussion), and `notify` (a toast in the user's Steerify window, with a jump to the
 item). The app updates at once. After delivering or adding a choice, `notify` the user in one short line.
 Without the MCP (a plain terminal), edit the files as described below.
@@ -104,8 +104,13 @@ Release tab; projects that don't say use the Settings default (`main`).
 | --- | --- | --- |
 | `main` | Work in the repo's checkout, on the release branch. Other sessions share it: commit **only your own hunks**, build before every commit, push. **Never `git switch` / `checkout -b` / `stash` here**: it moves the folder under every other session (Steerify warns when it happens). Need a branch → say so; parallel work is what `worktree` is for. | Already on main: push, deploy. |
 | `worktree` | Steerify starts code work (`build`, `fix`, `plan`) in the feature's own folder `$STEERIFY_WORKTREE`, branch `$STEERIFY_BRANCH` (`steer/<feature>`). Commit there freely; don't push to the release branch; build and test from this folder. | In the feature folder: `git rebase $STEERIFY_RELEASE_BRANCH`, build, test. Then in `$STEERIFY_REPO_MAIN`: `git merge --ff-only <branch>`, push, deploy; `git worktree remove` the folder and delete the branch. |
-| `pr` | As `worktree`, and when you deliver: `git push -u origin <branch>`, `gh pr create` (title = the item, body = the delivery's `what`), put the PR link in the delivery's `tests[]`. | First `gh pr view <branch> --json state,url`: **`MERGED`** (the owner merged it on GitHub; the Release tab shows "merged on GitHub") → skip the merge. Else `gh pr merge --squash --delete-branch`. Then pull in `$STEERIFY_REPO_MAIN`, deploy, re-deliver live; `git worktree remove` the folder and `git branch -D` the local branch (a squash merge leaves it "ahead"). `CLOSED` unmerged → ask on the board. |
+| `pr` | As `worktree`, and when you deliver: `git push -u origin <branch>`, `gh pr create` (title = the item, body = the delivery's `what`), put the PR link in the delivery's `tests[]`. | First `gh pr view <branch> --json state,url`: **`MERGED`** (the owner merged it on GitHub; the Release tab shows "merged on GitHub") → skip the merge. Else `gh pr merge --squash --delete-branch`. Then `git pull --ff-only` in `$STEERIFY_REPO_MAIN`, deploy, re-deliver live; `git worktree remove` the folder and `git branch -D` the local branch (a squash merge leaves it "ahead"). `CLOSED` unmerged → ask on the board. |
 
+- **Never stash the live board.** In the main checkout the board files are uncommitted work in use: update it only with
+  `git pull --ff-only`, never `--autostash`, `git stash`, `checkout -- .` or `reset --hard`. It refuses (a file changed on
+  both sides)? Leave it and say so; Steerify takes the update in by itself when it is safe.
+- **The board looks older, empty or has `<<<<<<<` in it?** Run `git stash list` first: an `autostash` there holds the live
+  board (Steerify shows a Restore bar). Never "restore" it from an older branch or commit; ask on the board.
 - **The board is never in the branch.** Read and write it at `$STEERIFY_BOARD` (main checkout), never the `.steerify`
   copy inside a feature folder. `deliver.mjs` commits the board on main by itself.
 - One feature = one folder: a fix on a delivered feature reopens the same folder (Steerify resumes it there).
@@ -221,6 +226,8 @@ browser): the user flips screens, devices, dark/light and versions, pins notes o
 2. **Need a decision?** Add a choice to `board.json → decisions` (2–4 options, exactly one `rec: true`, a visual
    mockup per option, short labels, and on every option `pros` + `cons`: 1–3 each, ≤ 6 words; `focus` + `focusLabel` on
    an option when one part of its picture is what decides) and keep building what does not depend on it.
+   **Start on the suggestion while the choice waits:** cheap to undo (under 1 h of work)? Start on the option you
+   suggested now, on a branch or behind nothing released. Deliver only after the pick; another pick wins, redo it.
    **Show the result, never a diagram.** Each option shows what the user would *see* after picking it, so they can
    compare by looking, not by reading. A box with words in it (`<div class="dia"><div class="box">…`) is not a mockup.
    - **Screens, panels, flows** → a live prototype in the project's design system: `protos/<choice id>.html` with a
@@ -255,6 +262,14 @@ browser): the user flips screens, devices, dark/light and versions, pins notes o
    - **Only scope, naming, order or yes/no** has nothing to look at: then `simple: true` on the choice and a small
      `mock` (rows, a ✓). If you hesitate, it is visual.
    `ask_choice` refuses a mock that is only words in a box on a choice that is not `simple`.
+   **A feature or concept with 3+ things to decide is one deck, not a row of choices:** `ask_deck` with
+   `{id, title, why?, pages: [{topic, title, why, options}]}` (2–12 pages; pages of one `topic` stay together and are
+   counted together). Each page is a choice, and every option is proposed with a visual the user sees full screen:
+   a UI mockup (`proto`, built with the kit), a logic scheme (`scheme`) or a real picture (`shot`). No `simple`
+   pages and no text mocks in a deck: a yes/no question stays its own `ask_choice`. The user picks page by page;
+   **you hear nothing until they review the deck and press Send**. Then `get_item deck:<id>` gives every pick and
+   note at once: build from the whole set in one piece of work and deliver with `choices: [every page id]`.
+   Without the MCP: `node $STEERIFY_BOARD/board.mjs deck '<json>'` (the deck object itself).
 3. **Build and test it yourself** (the project's real tests, the real UI for anything visible).
    **UI work follows the design system** when the project has one: read `DESIGN.md` and the gallery first, build with
    its tokens and components; a missing one goes into `design/` first (as above), then the code. Say in `tested[]`
@@ -267,7 +282,9 @@ browser): the user flips screens, devices, dark/light and versions, pins notes o
    it goes in the release), `stage` / `prod` (only testable once released: the card waits in "After release", rides the
    next release untested, and comes back to To test when live). Not set → guessed from the links (protos/ → design, a
    real host → stage / prod, else local).
-   Same id = new version of the same item. **Every picture full size** (≥1400 px wide, shots and
+   Same id = new version of the same item: say why in `why`, one of `note` (the user's note or verdict), `bug` (you
+   found it after delivering), `scope` (more was added), `live` (released). `deliver` refuses a version 2+ without it
+   (a `keepVerdict` update needs none); the card shows it next to the version. **Every picture full size** (≥1400 px wide, shots and
    per-test `img` alike, never pre-shrunk thumbnails): Steerify shows them big and makes its own thumbnails.
    **Focused on the feature:** each test picture shows the thing under test, never the whole window: crop it to the
    feature at 2× (a Retina capture of that region), or add `"focus": [x, y, w, h]` (0–1 from the top-left) on the test
@@ -306,4 +323,7 @@ browser): the user flips screens, devices, dark/light and versions, pins notes o
 - End every turn so Steerify can tell whether the session is done (it reads your last words): what waits on the user
   goes on the board (To test, a choice, the release) and you name it; a step you would take next is one last line
   `Next step: …`; a question only the chat can answer ends with `?`. Nothing open → say it is done, no question.
+- **Never ask in the chat for permission or order.** Deploy, push, ship: it waits on the Release tab or the card's OK;
+  name it, no question. Which first: take the one you would suggest and say it in `Next step: …`. A real fork (two
+  ways to release, a risky write): `ask_choice`.
 - Labels the user sees are short and plain; one idea per line.

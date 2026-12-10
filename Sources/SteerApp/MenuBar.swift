@@ -23,32 +23,41 @@ extension AppModel {
 }
 
 /// The pixel wheel as a small menu bar image (template: follows light / dark menu bars).
+/// Drawn on whole points (1 cell = 1 pt = 2 px on Retina): no blur, no seams between cells.
 enum MenuBarIcon {
-    @MainActor static let wheel: NSImage = {
-        let r = ImageRenderer(content: PixelWheelMono(size: 16))
-        r.scale = 2
-        let img = r.nsImage ?? NSImage()
+    /// 17 × 17, set for the menu bar: hand-drawn 2-pixel rim (13 px circle), 8 spokes, handles past the rim, solid hub.
+    static let cells: [String] = [
+        "........#........",
+        "........#........",
+        "..#...#####...#..",
+        "...###########...",
+        "...##...#...##...",
+        "...###..#..###...",
+        "..##..#.#.#..##..",
+        "..##...###...##..",
+        "#################",
+        "..##...###...##..",
+        "..##..#.#.#..##..",
+        "...###..#..###...",
+        "...##...#...##...",
+        "...###########...",
+        "..#...#####...#..",
+        "........#........",
+        "........#........",
+    ]
+    static let wheel: NSImage = {
+        let n = cells.count
+        let img = NSImage(size: NSSize(width: n, height: n), flipped: true) { _ in
+            NSColor.black.setFill()
+            for (y, row) in cells.enumerated() {
+                for (x, ch) in row.enumerated() where ch == "#" { NSRect(x: x, y: y, width: 1, height: 1).fill() }
+            }
+            return true
+        }
         img.isTemplate = true
+        img.accessibilityDescription = "Steerify"
         return img
     }()
-}
-
-/// One-colour pixel wheel (for template images).
-struct PixelWheelMono: View {
-    var size: CGFloat
-    var body: some View {
-        Canvas { ctx, sz in
-            let cell = sz.width / 17, c = 8.0
-            for y in 0..<17 { for x in 0..<17 {
-                let dx = Double(x) - c, dy = Double(y) - c, r = hypot(dx, dy), a = atan2(dy, dx)
-                let k = (a / (.pi / 4)).rounded(), da = abs(a - k * .pi / 4) * r
-                let on = (r <= 2.2 && !((x == 7 && y == 7) || (x == 8 && y == 8) || (x == 7 && y == 9))) || (r >= 4.6 && r <= 5.9)
-                    || (da < 0.55 && r <= 7.4) || (r > 7.4 && r <= 8.3 && da < 0.9)
-                if on { ctx.fill(Path(CGRect(x: CGFloat(x) * cell, y: CGFloat(y) * cell, width: cell * 0.95, height: cell * 0.95)), with: .color(.black)) }
-            } }
-        }
-        .frame(width: size, height: size)
-    }
 }
 
 /// Menu bar label: wheel + a count when something waits on you, a dot while Claude works.
@@ -77,6 +86,8 @@ struct MenuBarPanel: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.openWindow) private var openWindow
     @AppStorage("menuBarShown", store: Prefs.store) private var shown = true
+    /// The floating copy (⌥⌘S, WheelPanel) closes itself when an action opens the main window.
+    var onAction: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -253,7 +264,12 @@ struct MenuBarPanel: View {
 
     /// Bring the window up, then do the thing.
     private func go(_ then: @escaping () -> Void) {
-        openWindow(id: "main")
+        onAction?()
+        // The floating copy has no scene of its own: open the window through the app's hook when it is there.
+        if onAction != nil {
+            if let open = AppModel.reopenWindow { open() }
+            else { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.makeKeyAndOrderFront(nil) }
+        } else { openWindow(id: "main") }
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: then)
     }

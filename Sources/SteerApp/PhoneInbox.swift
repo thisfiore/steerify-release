@@ -5,7 +5,7 @@ import Foundation
 // MARK: - What you did on the iPhone, landing on the board (choice mobile-sync: GitHub is the store, our server adds realtime)
 //
 // The phone never writes the Mac's files. It keeps one file of its own on GitHub, `<board>/inbox/<device>.json`:
-//   {"device": "…", "items": [{"id", "kind": verdict|testNote|pick|request|start|ship|deploy|taskVerdict|taskRun|requestStart|requestDiscard|squash|reply, "ref", "pick", "note", "test",
+//   {"device": "…", "items": [{"id", "kind": verdict|testNote|pick|request|start|ship|deploy|taskVerdict|taskRun|requestStart|requestDiscard|squash|reply|deckSend, "ref", "pick", "note", "test",
 //                              "requestKind", "intent", "target", "label", "at"}]}
 // The Mac fetches, applies each new item with the same code as a click on the Mac (setShip / setTest / setChoice /
 // fileRequest / starts.json), and records what it applied in `<board>/inbox-applied.json`, which it commits and pushes:
@@ -63,7 +63,11 @@ enum PhoneInbox {
         if !current {
             let files = (Git.run(root, ["diff", "--name-only", "HEAD..." + remote]) ?? "").split(separator: "\n").map(String.init)
             if !files.isEmpty, files.allSatisfy({ $0.hasPrefix(inboxDir + "/") }) {
-                current = Git.run(root, ["pull", "-q", "--rebase", "--autostash", "origin", branch]) != nil
+                current = SafePull.run(root, branch) == .pulled
+            } else if !files.isEmpty, files.allSatisfy({ boardRel.isEmpty || $0.hasPrefix(boardRel + "/") }) {
+                // Board-only changes from GitHub (a cloud draft merged by the phone or the Mac): take them too; a
+                // conflict leaves things as they were and waits for the next board publish.
+                current = SafePull.run(root, branch) == .pulled      // never leaves the live board in a stash (BoardGuard.swift)
             }
         }
         var items: [[String: Any]] = []
@@ -115,11 +119,12 @@ extension AppModel {
         PhoneInboxClock.shared.running = true
         let list = projects.map { ($0.id, $0.boardDir) }
         DispatchQueue.global(qos: .utility).async {
-            let got = list.compactMap { id, dir in PhoneInbox.fetch(boardDir: dir).map { (id, dir, $0) } }
-            DispatchQueue.main.async {
-                for (id, dir, f) in got { self.applyPhoneInbox(projectId: id, boardDir: dir, f) }
-                PhoneInboxClock.shared.running = false
+            // One project at a time, applied as soon as it is read: a slow or unreachable repo never holds the others back.
+            for (id, dir) in list {
+                guard let f = PhoneInbox.fetch(boardDir: dir) else { continue }
+                DispatchQueue.main.async { self.applyPhoneInbox(projectId: id, boardDir: dir, f) }
             }
+            DispatchQueue.main.async { PhoneInboxClock.shared.running = false }
         }
     }
 
@@ -187,6 +192,13 @@ extension AppModel {
                 c["pick"] = pick
                 if !note.isEmpty { c["note"] = note }
                 c["parked"] = nil
+            }))
+        case "deckSend":   // Confirm on a deck's Review page (ref = the deck id): the asking session now hears the set
+            guard let deck = b.deck(ref) else { return "Deck not on the board: \(ref)" }
+            guard b.pages(of: deck).contains(where: { b.isDecided($0) }) || answers.contains(where: { deck.pageIds.contains($0.key) }) else { return "Nothing picked in this deck yet" }
+            answers.append(("deck:" + ref, { c in     // same as BoardStore.sendDeck
+                c["pick"] = "sent"
+                c["note"] = note.isEmpty ? nil : note
             }))
         case "share":   // shared for review on the phone (Review.swift): record the link, then add the mockup pictures
             guard let dec = b.decisions.first(where: { $0.id == ref }), let id = pick, let url = it["label"] as? String, !note.isEmpty else { return "Share without a link" }
@@ -347,7 +359,7 @@ extension AppModel {
 }
 
 enum BoardPublish {
-    static let files = ["board.json", "decisions.json", "requests.json", "starts.json", "delivered.json", "tasks.json", "inbox-applied.json", "steerify.json", "session-labels.json", "areas.json", "deploys.json", "reviews.json"]
+    static let files = ["board.json", "board.mjs", "decisions.json", "requests.json", "starts.json", "delivered.json", "tasks.json", "inbox-applied.json", "steerify.json", "session-labels.json", "areas.json", "deploys.json", "reviews.json"]
 
     /// Commit the board files that changed and push. true = something reached GitHub.
     static func run(boardDir: String) -> Bool {
@@ -357,6 +369,9 @@ enum BoardPublish {
         guard realBoard.hasPrefix(realRoot) else { return false }
         let rel = String(realBoard.dropFirst(realRoot.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         func path(_ f: String) -> String { rel.isEmpty ? f : rel + "/" + f }
+        // A board with a cloud start carries board.mjs: cloud intake runs write their drafts with it (BoardScript.swift).
+        if let d = FileManager.default.contents(atPath: (boardDir as NSString).appendingPathComponent("steerify.json")),
+           let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], o["cloud"] != nil { BoardScript.install(boardDir) }
         // proto/: some boards (SB) keep their choice prototypes there instead of protos/.
         let paths = files.map(path).filter { FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent($0)) }
             + [path("img"), path("protos"), path("proto"), path("kit")].filter { FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent($0)) }
@@ -370,10 +385,8 @@ enum BoardPublish {
         let pictures = PicturesBranch.run(root: root, rel: rel, boardDir: boardDir)
         guard ahead > 0 else { return pictures }
         let behind = Int(Git.run(root, ["rev-list", "--count", "HEAD..origin/\(branch)"]) ?? "0") ?? 0
-        if behind > 0, Git.run(root, ["pull", "-q", "--rebase", "--autostash", "origin", branch]) == nil {
-            _ = Git.run(root, ["rebase", "--abort"])          // not clean: leave it, try again on the next change
-            return false
-        }
+        // Not clean, or a file changed on both sides: leave everything as it is, try again on the next change.
+        if behind > 0, SafePull.run(root, branch) != .pulled { return false }
         return Git.run(root, ["push", "-q", "origin", branch]) != nil || pictures
     }
 }

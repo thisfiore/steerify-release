@@ -38,15 +38,42 @@ enum Git {
         p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         p.arguments = ["-C", dir] + args
         if !env.isEmpty { p.environment = ProcessInfo.processInfo.environment.merging(env) { _, n in n } }
-        let out = Pipe(); p.standardOutput = out; p.standardError = FileHandle.nullDevice
+        // Output goes to a file, never a pipe: reading a pipe to its end waits for everything that inherited it (an ssh
+        // connection kept open, git's background maintenance), long after git itself has exited. That froze the
+        // iPhone inbox for a whole run of the app (request r261207-130148: 5 requests "waiting for your Mac").
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("steerify-git-\(UUID().uuidString).out")
+        FileManager.default.createFile(atPath: tmp.path, contents: nil)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        guard let fh = try? FileHandle(forWritingTo: tmp) else { return nil }
+        p.standardOutput = fh; p.standardError = FileHandle.nullDevice; p.standardInput = FileHandle.nullDevice
+        // Never ask for a password in a window nobody sees: fail, and try again on the next sync.
+        var e = p.environment ?? ProcessInfo.processInfo.environment
+        e["GIT_TERMINAL_PROMPT"] = "0"
+        p.environment = e
         // Never waitUntilExit here: on the main thread it spins the run loop, SwiftUI then updates
         // in the middle of a view update and aborts (crash 19 Nov, Release tab).
         let done = DispatchSemaphore(value: 0)
         p.terminationHandler = { _ in done.signal() }
-        guard (try? p.run()) != nil else { return nil }
-        let d = out.fileHandleForReading.readDataToEndOfFile()
-        done.wait()
-        return p.terminationStatus == 0 ? String(data: d, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        guard (try? p.run()) != nil else { try? fh.close(); return nil }
+        // A git that talks to the network and never answers (asleep mid-fetch, a dead connection) is stopped: nil, as any failure.
+        let timedOut = done.wait(timeout: .now() + timeout(args)) == .timedOut
+        if timedOut {
+            p.terminate()
+            if done.wait(timeout: .now() + 3) == .timedOut { kill(p.processIdentifier, SIGKILL); _ = done.wait(timeout: .now() + 3) }
+        }
+        try? fh.close()
+        guard !timedOut, p.terminationStatus == 0, let d = FileManager.default.contents(atPath: tmp.path) else { return nil }
+        return String(data: d, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Seconds a git command may take: network ones are bounded tightly, local ones generously.
+    static func timeout(_ args: [String]) -> TimeInterval {
+        let verb = args.first { !$0.hasPrefix("-") } ?? ""
+        switch verb {
+        case "fetch", "ls-remote": return 90
+        case "pull", "push", "clone": return 300
+        default: return 120
+        }
     }
 
     /// Pull requests merged on GitHub, by head branch → url (`gh`, one call). Empty without gh or a GitHub remote.
@@ -150,6 +177,7 @@ struct ReleaseScreen: View {
             }
             .padding(.horizontal, 12).padding(.top, setup ? 14 : 12).padding(.bottom, 12)
         }
+        .toastRoom()
         }
         .task(id: project.release) { await loadGit(); await model.checkLive(project) }
         // A deploy finished, a live check found a new version, items turned live: show it now.

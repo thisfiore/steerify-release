@@ -77,9 +77,34 @@ enum CloudRoutine {
         if last.hasPrefix("OK "), let r = last.range(of: #"trig_[A-Za-z0-9]+"#, options: .regularExpression) {
             let c = Config(routine: String(last[r]), repo: main, label: label)
             save(c, p)
+            BoardScript.install(p.boardDir)   // cloud intake runs draft chapters and choices with it
             return .success(c)
         }
         return .failure(Problem(why: last.hasPrefix("FAIL") ? String(last.dropFirst(4)).trimmingCharacters(in: .whitespaces) : "Claude Code could not create the routine."))
+    }
+
+    /// Cloud intake drafts (choice cloud-board-intake): open PRs carrying a Steerify marker that change only the board.
+    /// The iPhone merges them while it is open; the Mac does it too, so a draft never waits for the phone. Same rule as
+    /// the phone (CloudStart.mergeBoardPR). Runs off the main thread; returns how many it merged.
+    static func mergeBoardDrafts(boardDir: String, repos: [String]) -> Int {
+        guard let root = run("/usr/bin/git", ["-C", boardDir, "rev-parse", "--show-toplevel"], timeout: 10)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !root.isEmpty else { return 0 }
+        let realRoot = (root as NSString).resolvingSymlinksInPath, realBoard = (boardDir as NSString).resolvingSymlinksInPath
+        guard realBoard.hasPrefix(realRoot) else { return 0 }
+        let rel = String(realBoard.dropFirst(realRoot.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let prefix = rel.isEmpty ? "" : rel + "/"
+        var merged = 0
+        for repo in Set(repos) {
+            guard let out = run(ghPath(), ["pr", "list", "--repo", repo, "--state", "open", "--limit", "30", "--json", "number,body,files"], timeout: 30),
+                  let rows = (try? JSONSerialization.jsonObject(with: Data(out.utf8))) as? [[String: Any]] else { continue }
+            for r in rows {
+                guard let n = r["number"] as? Int, (r["body"] as? String ?? "").contains("Steerify start: ") else { continue }
+                let files = (r["files"] as? [[String: Any]] ?? []).compactMap { $0["path"] as? String }
+                guard !files.isEmpty, files.allSatisfy({ prefix.isEmpty || $0.hasPrefix(prefix) }) else { continue }
+                if run(ghPath(), ["pr", "merge", String(n), "--repo", repo, "--squash"], timeout: 60) != nil { merged += 1 }
+            }
+        }
+        return merged
     }
 
     // MARK: tools (GUI apps don't get the shell PATH)
@@ -173,6 +198,22 @@ struct CloudRoutineRow: View {
             switch r {
             case .success(let c): config = c; step = .idle; changed()
             case .failure(let e): step = .failed(e.why)
+            }
+        }
+    }
+}
+
+extension AppModel {
+    /// Every project with a cloud start: merge its waiting board-only drafts (CloudRoutine.mergeBoardDrafts).
+    func mergeCloudDrafts() {
+        for p in projects {
+            guard let c = CloudRoutine.of(p) else { continue }
+            let dir = p.boardDir
+            Task.detached(priority: .utility) {
+                let remote = CloudRoutine.run("/usr/bin/git", ["-C", dir, "remote", "get-url", "origin"], timeout: 10)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let repos = [c.repo] + [remote.flatMap(PhonePairing.githubRepo)].compactMap { $0 }
+                let n = CloudRoutine.mergeBoardDrafts(boardDir: dir, repos: repos)
+                if n > 0 { NSLog("Steerify: merged %d cloud draft(s) for %@", n, p.name) }
             }
         }
     }

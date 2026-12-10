@@ -29,11 +29,21 @@ SPARKLE_PUBLIC_KEY=EU+btwrNxFG3oDaH2s+owVBTN4GXeMtwyDEoodK+3YU=
 swift build -c release
 # Two identities, so macOS never confuses the app you run with a release (macOS 26 Menu Bar settings keep one record
 # per identity; a release re-signing your working copy left the wheel stuck off, 23 Nov):
-#   local build  → com.frenkfiore.steerify.dev, "Steerify Dev", build/Steerify.app (the app you run, ⌥⌘R)
-#   signed build → com.frenkfiore.steerify, "Steerify", build/release/Steerify.app (the DMG, the feed)
+# One name per kind (Menu Bar settings list apps by their .app FILE name, so two kinds with one name share a row and
+# the wheel dies with it, 8 Dec):
+#   your Dev build → com.frenkfiore.steerify.dev2, "Steerify Dev.app" in build/ (the app you run, ⌥⌘R);
+#                    build/Steerify.app stays as a link to it, for the scripts and the sessions' MCP
+#   test builds    → com.frenkfiore.steerify.test, "Steerify Test.app" (STEERIFY_APP_OUT, e.g. build/test/)
+#   releases       → com.frenkfiore.steerify, plain "Steerify.app" in build/release/ (the DMG, the feed)
 if [ $SIGN = 1 ]; then BUNDLE_ID=com.frenkfiore.steerify; APP_NAME=Steerify; APP_DEFAULT=build/release/Steerify.app
-else BUNDLE_ID=com.frenkfiore.steerify.dev; APP_NAME="Steerify Dev"; APP_DEFAULT=build/Steerify.app; fi
-APP=${STEERIFY_APP_OUT:-$APP_DEFAULT}   # STEERIFY_APP_OUT=build/test/Steerify.app: a test build that never replaces the app you run
+else BUNDLE_ID=com.frenkfiore.steerify.dev2; APP_NAME="Steerify Dev"; APP_DEFAULT="build/Steerify Dev.app"; fi
+APP=${STEERIFY_APP_OUT:-$APP_DEFAULT}   # STEERIFY_APP_OUT=build/test: a test build that never replaces the app you run
+if [ -n "${STEERIFY_APP_OUT:-}" ] && [ $SIGN = 0 ]; then
+  BUNDLE_ID=com.frenkfiore.steerify.test; APP_NAME="Steerify Test"
+  # Never "Steerify.app" / "Steerify Dev.app" for a test build: a folder, or any of those names, becomes Steerify Test.app.
+  case "${APP:t}" in *.app) [[ "${APP:t}" == "Steerify.app" || "${APP:t}" == "Steerify Dev.app" ]] && APP="${APP:h}/Steerify Test.app";;
+                      *) APP="$APP/Steerify Test.app";; esac
+fi
 mkdir -p "${APP:h}"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/SteerApp "$APP/Contents/MacOS/Steerify"
@@ -113,6 +123,11 @@ if [ -n "$SIGN_ID" ]; then
   codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP"
   codesign --verify --strict --deep "$APP"
   echo "built $APP $VERSION ($BUILD), signed: $SIGN_ID"
+elif DEV_ID=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1) && [ -n "$DEV_ID" ] && [ -z "${STEERIFY_ADHOC:-}" ]; then
+  # Local builds signed with your Apple Development cert: one stable team identity on every rebuild, as releases
+  # have. Ad-hoc builds got a dimmed row in System Settings › Menu Bar and a hidden wheel (Dec 2026).
+  codesign --force --deep --sign "$DEV_ID" "$APP" >/dev/null 2>&1 || { echo "codesign with $DEV_ID failed" >&2; exit 1; }
+  echo "built $APP $VERSION ($BUILD), signed for this Mac: $DEV_ID"
 else
   codesign --force --deep --sign - "$APP" >/dev/null 2>&1
   # Ad-hoc identity = the binary's hash by default, so macOS 26 sees every rebuild as a new app (Menu Bar ›
@@ -145,10 +160,19 @@ if [ $DMG = 1 ]; then
   shasum -a 256 "$OUT"
 fi
 
-# First dev build: start from your current settings (projects order, tabs, menu bar…), once.
-if [ $SIGN = 0 ] && [ -z "${STEERIFY_APP_OUT:-}" ] && [ ! -f ~/Library/Preferences/com.frenkfiore.steerify.dev.plist ] \
-   && [ -f ~/Library/Preferences/com.frenkfiore.steerify.plist ]; then
-  defaults export com.frenkfiore.steerify - | defaults import com.frenkfiore.steerify.dev - && echo "settings copied to com.frenkfiore.steerify.dev"
+# Your Dev build: build/Steerify.app is a link to it (old paths keep working), and its first build starts from your
+# current settings (projects order, tabs, menu bar…): the previous Dev id's, else the release's, once.
+if [ $SIGN = 0 ] && [ -z "${STEERIFY_APP_OUT:-}" ]; then
+  [ -L build/Steerify.app ] || rm -rf build/Steerify.app
+  ln -sfn "Steerify Dev.app" build/Steerify.app
+  if [ ! -f ~/Library/Preferences/$BUNDLE_ID.plist ]; then
+    for FROM in com.frenkfiore.steerify.dev com.frenkfiore.steerify; do
+      [ -f ~/Library/Preferences/$FROM.plist ] || continue
+      defaults export $FROM - | defaults import $BUNDLE_ID - && echo "settings copied from $FROM to $BUNDLE_ID"
+      defaults write $BUNDLE_ID "NSStatusItem VisibleCC Item-0" -bool true
+      break
+    done
+  fi
 fi
 [ $OPEN = 1 ] && open "$APP"
 true
