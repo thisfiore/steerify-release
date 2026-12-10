@@ -105,10 +105,12 @@ struct PreviewOverlay: View {
             }
         }
         .onDisappear { finishDraft() }
-        .onKeyPress(characters: CharacterSet(charactersIn: "+=-0nifc")) { k in
+        .onKeyPress(characters: CharacterSet(charactersIn: "+=-0nifcaA")) { k in
             // Typing in a note box (the test note, a pinned note) must never zoom or hide the panel.
             if NSApp.keyWindow?.firstResponder is NSText { return .ignored }
             switch k.characters {
+            // A = Looks right on this picture's test (request r261210-115416): → A → A walks the tests.
+            case "a", "A": if draft == nil, k.modifiers.subtracting(.shift).isEmpty, lookRight() { return .handled } else { return .ignored }
             case "+", "=": setZoom(zoom * 1.25)
             case "-": setZoom(zoom / 1.25)
             case "0": resetView()
@@ -525,7 +527,8 @@ struct PreviewOverlay: View {
                                onRefine: {
                                    if flagged && note.isEmpty { board.setTest(s, index: i, refine: false) }
                                    else { if !flagged { board.setTest(s, index: i, refine: true) }; focusTestNote += 1 }
-                               }, full: true)
+                               }, full: true, okKey: "A")
+                .help("A: Looks right on this test · ← → the other tests")
             } else {
                 header("SCREENSHOT")
                 let cap = s.shots.first { $0.img == img }?.caption ?? ""
@@ -771,6 +774,13 @@ struct PreviewOverlay: View {
     }
 
     private func step(_ d: Int) { if state.images.indices.contains(state.index + d) { state.index += d } }
+    /// A: toggles Looks right on the test this picture belongs to, like a click on the button. False when it is no test.
+    private func lookRight() -> Bool {
+        guard let s = ship, let i = s.tests.firstIndex(where: { $0.img == img }) else { return false }
+        if s.tests[i].prod && s.status != "live" { return false }   // a prod test waits for the release
+        board.setTest(s, index: i, ok: board.testFeedback(s)[i]?.ok != true)
+        return true
+    }
     private func setZoom(_ z: CGFloat) { userMoved = true; zoom = min(max(z, 0.5), 8); baseZoom = zoom }
     private func resetView() { userMoved = false; zoom = 1; baseZoom = 1; pan = .zero; basePan = .zero; openPin = nil; finishDraft() }
     private func close() { finishDraft(); model.preview = nil }

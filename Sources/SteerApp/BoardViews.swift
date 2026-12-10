@@ -2416,9 +2416,10 @@ struct TestAnswerPair: View {
     let onOK: () -> Void
     let onRefine: () -> Void
     var full = false
+    var okKey: String? = nil   // the real key bound to Looks right where there is one (the picture viewer: A), shown faded on the right
     var body: some View {
         HStack(spacing: 0) {
-            seg("Looks right", ok ? "checkmark.circle.fill" : "checkmark.circle", Brand.green, on: ok && !refine, action: onOK)
+            seg("Looks right", ok ? "checkmark.circle.fill" : "checkmark.circle", Brand.green, on: ok && !refine, key: okKey, action: onOK)
             Rectangle().fill(Brand.line2).frame(width: 1, height: S(26))
             seg("To refine", refine ? "pencil.circle.fill" : "pencil.circle", Brand.amber, on: refine, action: onRefine)
         }
@@ -2426,9 +2427,12 @@ struct TestAnswerPair: View {
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .fixedSize(horizontal: !full, vertical: true)
     }
-    private func seg(_ t: String, _ icon: String, _ c: Color, on: Bool, action: @escaping () -> Void) -> some View {
+    private func seg(_ t: String, _ icon: String, _ c: Color, on: Bool, key: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 5) { Image(systemName: icon); Text(t) }
+            HStack(spacing: 5) {
+                Image(systemName: icon); Text(t)
+                if let key { Text(key).font(.system(size: S(10.5), weight: .bold, design: .monospaced)).opacity(0.5) }
+            }
                 .lineLimit(1).fixedSize()
                 .font(.system(size: S(12), weight: .semibold))
                 .foregroundStyle(on ? Color.black : c)

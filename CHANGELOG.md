@@ -2,6 +2,21 @@
 
 Every Steerify release, newest first. Downloads: https://github.com/thisfiore/steerify-release/releases · with pictures: https://steerify.dev/releases.html
 
+## 0.5.32 · 2026-12-10
+
+### In the app
+
+- **Share a test with a teammate** — Share a card with a teammate · They mark each online test · Their marks under each test · Use their answer: one click
+- **Speed: ⌘K and ⌘N open and type faster, timed** — ⌘K ready in ~110 ms (was 460) · ⌘N keys half the cost · Both timed in the perf check · Release stops if they slow
+- **December review picks: start on the suggestion, why a new version, no permission questions** — New versions say why · Reason shown on the card · Sessions start on the suggestion · No "shall I deploy?" in chat
+- **Features and questions in the cloud: draft lands on the board** — Features and questions start in cloud · Draft merges onto the board itself · Mac merges drafts too when on · Start sheet stays open now
+- **Menu bar wheel: crisp new icon** — Sharp wheel, no blur · Reads as a ship's wheel · Same in light and dark bar
+- **A = Looks right on a test** — A marks Looks right · → then A: next test · Key shown on the button
+
+### On the iPhone
+
+- **Develop from the cloud on the iPhone: requests, roadmap, fixes** — File a request, then start it · Mac, cloud, or just file · Any request: Start again · Roadmap, bugs, fixes in cloud
+
 ## 0.5.31 · 2026-12-10
 
 ### In the app
