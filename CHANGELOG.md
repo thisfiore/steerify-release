@@ -2,6 +2,27 @@
 
 Every Steerify release, newest first. Downloads: https://github.com/thisfiore/steerify-release/releases · with pictures: https://steerify.dev/releases.html
 
+## 0.5.33 · 2026-12-17
+
+### In the app
+
+- **Share a test: relay deployed, failures say why** — Share a test works again · Failure toast names the cause · Release deploys relay changes too
+- **Deck pictures open the deck, not Preview** — Deck tile picture opens the deck · On that page, full window · No more Preview app · Badge says Open the deck
+- **Terminal drawer: drag its top edge to resize** — Drag the terminal's top edge · Your height is remembered · Double-click: standard height
+- **Set up in 20 seconds, then What first?** — Setup takes about 5–11 s, no questions · What first?: bug, feature, roadmap · Trust question answered in the window · Fix link corrects the snapshot
+- **Buttons above the bottom room work again** — Room under last card kept · Buttons inside it click again · Same on Ready, Tasks, Release
+- **Deck: arrows between options, Blend in** — ↑ ↓ move between A B C · Blend in button on every option · B key blends too · Review shows pick + blend
+- **Session cards: the step and better names** — Thin strip + step word · Amber you, blue Claude, green done · Short names, no more "New ·" · Same in list, menu bar, iPhone
+- **Local tests done: card folds, your OK ships it** — Finished local tests fold into one line · Green card when only prod is left · OK · ship it authorises the session · The session that built it hears it
+
+### On the iPhone
+
+- **iPhone New request: the text follows the caret** — Typing box keeps the caret in sight · New lines scroll into view
+
+### On steerify.dev
+
+- **Landing v3: the real app everywhere** — The easy way to run Claude Code · New: three taps, always same · New: many sessions, no chaos · Film links in emails fixed
+
 ## 0.5.32 · 2026-12-10
 
 ### In the app

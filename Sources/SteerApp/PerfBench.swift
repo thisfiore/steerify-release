@@ -200,6 +200,21 @@ enum PerfBench {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { send(.leftMouseUp) }
         NSLog("click: \(x), \(y)")
     }
+
+    /// A vertical mouse drag in 12 steps, as a person would do it.
+    static func drag(_ w: NSWindow, x: Double, y: Double, dy: Double) {
+        guard let cv = w.contentView else { return }
+        func send(_ type: NSEvent.EventType, _ yy: Double, _ clicks: Int = 1) {
+            if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: cv.bounds.height - yy), modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil,
+                                          eventNumber: 0, clickCount: clicks, pressure: 1) { w.sendEvent(e) }
+        }
+        NSLog("drag: \(x), \(y) by \(dy)")
+        if dy == 0 { for n in 1...2 { send(.leftMouseDown, y, n); send(.leftMouseUp, y, n) }; return }
+        send(.leftMouseDown, y)
+        for n in 1...12 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.03 * Double(n)) { send(.leftMouseDragged, y + dy * Double(n) / 12) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { send(.leftMouseUp, y + dy) }
+    }
 }
 
 /// Chapters folded to one line on the roadmap, per project, remembered in the app's settings.

@@ -45,38 +45,41 @@ extension AppModel {
         guard AppModel.mayWriteBoards || CommandLine.arguments.contains("--share-test"), let base = ChoiceReviews.base(p) else { done?(nil); return }
         R.busy.insert(key)
         Task {
-            let link = await shareTestNow(item, in: p, base: base)
+            let (link, why) = await shareTestNow(item, in: p, base: base)
             R.busy.remove(key)
             if let link {
                 if !CommandLine.arguments.contains("--background") {
                     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(link, forType: .string)
                     _ = SteerifyMCP.call("notify", ["message": "Test link copied: a teammate marks each test and comments", "ref": key], board: p.boardDir)
                 }
-            } else if !CommandLine.arguments.contains("--background") {
-                _ = SteerifyMCP.call("notify", ["message": "Could not share the test: the relay did not answer"], board: p.boardDir)
+            } else {
+                FileHandle.standardError.write("[share-test] failed: \(why)\n".data(using: .utf8)!)
+                if !CommandLine.arguments.contains("--background") {
+                    _ = SteerifyMCP.call("notify", ["message": "Could not share the test: " + why], board: p.boardDir)
+                }
             }
             done?(link)
         }
     }
 
-    /// PUT to the open link (same link, answers kept) or POST a new one. Returns the link.
+    /// PUT to the open link (same link, answers kept) or POST a new one. Returns the link, or why there is none.
     @discardableResult
-    func shareTestNow(_ item: ShipItem, in p: Project, base: URL) async -> String? {
+    func shareTestNow(_ item: ShipItem, in p: Project, base: URL) async -> (link: String?, why: String) {
         let R = ChoiceReviews.shared, key = ChoiceReviews.testKey(item)
         let old = R.share(p.boardDir, key)
         let body = ChoiceReviews.testBody(item, project: p, channel: RelayConfig.of(p)?.channel)
-        guard !((body["tests"] as? [Any])?.isEmpty ?? true) else { return nil }
+        guard !((body["tests"] as? [Any])?.isEmpty ?? true) else { return (nil, "it has no stage / prod test to try online") }
         if let old, old.open, let (code, o) = await ChoiceReviews.call("PUT", base.appendingPathComponent("v1/review/\(old.id)"), secret: old.secret, json: body), code == 200 {
             var s = old; s.rev = o["rev"] as? Int ?? old.rev + 1; s.version = item.version
-            R.write(p.boardDir, key, s); return old.url
+            R.write(p.boardDir, key, s); return (old.url, "")
         }
-        if let (code, o) = await ChoiceReviews.call("POST", base.appendingPathComponent("v1/review"), json: body), code == 200,
-           let id = o["id"] as? String, let sec = o["secret"] as? String, let url = o["url"] as? String {
+        let r = await ChoiceReviews.call("POST", base.appendingPathComponent("v1/review"), json: body)
+        if let (code, o) = r, code == 200, let id = o["id"] as? String, let sec = o["secret"] as? String, let url = o["url"] as? String {
             R.write(p.boardDir, key, ChoiceShare(id: id, secret: sec, url: url, at: AppModel.iso.string(from: Date()), open: true, rev: 1,
                                                  answers: old?.answers ?? [], seen: old?.seen ?? 0, version: item.version))
-            return url
+            return (url, "")
         }
-        return nil
+        return (nil, ChoiceReviews.failure(r, test: true))
     }
 
     func stopSharingTest(_ item: ShipItem, in p: Project) {

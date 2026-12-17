@@ -182,7 +182,7 @@ extension AppModel {
         if let n = s.backgroundShells { return .shells(n) }      // request r261127-154245
         if let item = s.item, let p = projects.first(where: { $0.id == s.projectId }),
            let l = board(for: p).takenOver(item: item.ref, claudeId: s.claudeId) {
-            return .takenOver(SessionName.short(l.title ?? l.item, intent: l.intent))
+            return .takenOver(SessionName.short(l.title ?? l.item, intent: nil))
         }
         guard let id = s.claudeId else { return nil }
         return SessionOutlookReader.outlook(claudeId: id)

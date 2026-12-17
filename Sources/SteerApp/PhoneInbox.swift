@@ -190,6 +190,8 @@ extension AppModel {
             answers.append((ref, { c in                // same as BoardStore.setChoice
                 BoardStore.startRevision(&c, revisedAt: dec.revisedAt)
                 c["pick"] = pick
+                // The new pick is no longer something to blend in.
+                if let m = (c["mix"] as? [String])?.filter({ $0 != pick }) { c["mix"] = m.isEmpty ? nil : m }
                 if !note.isEmpty { c["note"] = note }
                 c["parked"] = nil
             }))

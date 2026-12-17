@@ -134,6 +134,15 @@ final class ChoiceReviews: ObservableObject {
         return URL(string: ProcessInfo.processInfo.environment["STEERIFY_RELAY_URL"] ?? "https://relay.steerify.dev")
     }
 
+    /// Why a share failed, for the toast (request r261210-154711): no answer at all, an old relay that does not know
+    /// shared tests yet (it reads them as a choice with no options), or the relay's own refusal.
+    static func failure(_ r: (Int, [String: Any])?, test: Bool = false) -> String {
+        guard let (code, o) = r else { return "the relay did not answer (offline, or the relay is down)" }
+        let e = (o["error"] as? String) ?? "HTTP \(code)"
+        if test, e.contains("2 options") { return "the relay is out of date (it does not know shared tests yet)" }
+        return "the relay refused it (\(e))"
+    }
+
     static func call(_ method: String, _ url: URL, secret: String? = nil, json: Any? = nil) async -> (Int, [String: Any])? {
         var r = URLRequest(url: url)
         r.httpMethod = method
@@ -162,14 +171,16 @@ extension AppModel {
                 try? await Task.sleep(nanoseconds: 500_000_000)
             }
             let body = ChoiceReviews.body(d, project: p, channel: RelayConfig.of(p)?.channel)
-            var link: String? = nil
+            var link: String? = nil, last: (Int, [String: Any])? = nil
             if let old, old.open, let (code, o) = await ChoiceReviews.call("PUT", base.appendingPathComponent("v1/review/\(old.id)"), secret: old.secret, json: body), code == 200 {
                 var s = old; s.rev = o["rev"] as? Int ?? old.rev + 1
                 R.write(p.boardDir, d.id, s); link = old.url
-            } else if let (code, o) = await ChoiceReviews.call("POST", base.appendingPathComponent("v1/review"), json: body), code == 200,
-                      let id = o["id"] as? String, let sec = o["secret"] as? String, let url = o["url"] as? String {
-                let s = ChoiceShare(id: id, secret: sec, url: url, at: AppModel.iso.string(from: Date()), open: true, rev: 1, answers: old?.answers ?? [], seen: old?.seen ?? 0)
-                R.write(p.boardDir, d.id, s); link = url
+            } else {
+                last = await ChoiceReviews.call("POST", base.appendingPathComponent("v1/review"), json: body)
+                if let (code, o) = last, code == 200, let id = o["id"] as? String, let sec = o["secret"] as? String, let url = o["url"] as? String {
+                    let s = ChoiceShare(id: id, secret: sec, url: url, at: AppModel.iso.string(from: Date()), open: true, rev: 1, answers: old?.answers ?? [], seen: old?.seen ?? 0)
+                    R.write(p.boardDir, d.id, s); link = url
+                }
             }
             R.busy.remove(d.id)
             if let link {
@@ -178,7 +189,7 @@ extension AppModel {
                     _ = SteerifyMCP.call("notify", ["message": "Review link copied: anyone with it can pick and comment", "ref": "choice:" + d.id], board: p.boardDir)
                 }
             } else if !CommandLine.arguments.contains("--background") {
-                _ = SteerifyMCP.call("notify", ["message": "Could not share the choice: the relay did not answer"], board: p.boardDir)
+                _ = SteerifyMCP.call("notify", ["message": "Could not share the choice: " + ChoiceReviews.failure(last)], board: p.boardDir)
             }
             done?(link)
         }

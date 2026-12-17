@@ -21,6 +21,7 @@ enum Prefs {
     static let lastEffort = "lastEffort"       // the effort of the last request you sent
 
     static let defaultTerminal = 0.30
+    static let drawerFraction = "drawerFraction"   // height of the Gallery's terminal drawer (0 = standard, SessionCards.swift)
     static let terminalRange = 0.18...0.55
 
     enum Size: String, CaseIterable, Identifiable {

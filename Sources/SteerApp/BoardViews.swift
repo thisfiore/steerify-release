@@ -63,6 +63,7 @@ struct PixelIcon: View {
         "test": ["#########", "#.......#", "#......##", "#.....#.#", "##...#..#", "#.#.#...#", "#..#....#", "#.......#", "#########"],
         "choice": ["#.......#", "#.......#", ".#.....#.", "..#...#..", "...#.#...", "....#....", "....#....", "....#....", "....#...."],
         "req": [".#######.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.###.#.", ".#.....#.", ".#.##..#.", ".#.....#.", ".#######."],
+        "bug": ["#.......#", ".#.###.#.", "..#####..", "#.##.##.#", ".#######.", "#.##.##.#", ".#######.", "#..###..#", "........."],
         "road": [".#.......", ".######..", ".#######.", ".######..", ".#.......", ".#.......", ".#.......", ".#.......", "###......"],
         "term": ["#########", "#.......#", "#.#.....#", "#..#....#", "#.#..##.#", "#.......#", "#########", ".........", "........."],
         "play": [".#.......", ".##......", ".###.....", ".####....", ".#####...", ".####....", ".###.....", ".##......", ".#......."],
@@ -205,8 +206,8 @@ struct BoardScreen: View {
                         else { LazyVStack(spacing: 10) { list } }
                     }
                     .padding(12)
+                    .toastRoom()
                 }
-                .toastRoom()
                 // The list may only just have appeared (jump from Ready / Tasks / Release): scroll once it is there.
                 .onAppear { scroll(proxy) }
                 .onChange(of: pendingScroll) { _, _ in scroll(proxy) }
@@ -951,6 +952,10 @@ struct BoardImage: View {
     var onOpen: (() -> Void)? = nil
     /// What a click does, on the hover badge ("Preview" = the picture big; "Open live" for a prototype).
     var openLabel = "Preview"
+    /// false = the hover badge says only what a click does (no "⌘-click to pin": the click opens something else).
+    var pinHint = true
+    /// true = a picture with nothing to click (it is already shown full size, e.g. inside the deck window).
+    var still = false
     @State private var image: NSImage?
     @State private var hover = false
     /// The box on screen (points), rounded up to 64 pt so a resize does not decode again on every pixel.
@@ -1001,11 +1006,11 @@ struct BoardImage: View {
         .scaleEffect(hover ? 1.015 : 1)
         .shadow(color: .black.opacity(hover ? 0.5 : 0), radius: hover ? 8 : 0, y: hover ? 4 : 0)
         .animation(.easeOut(duration: 0.14), value: hover)
-        .onHover { hover = $0 }
-        .pointerStyle(openLabel == "Preview" ? .zoomIn : .link)
+        .onHover { hover = still ? false : $0 }
+        .pointerStyle(still ? .default : openLabel == "Preview" ? .zoomIn : .link)
         .contentShape(Rectangle())
-        .onTapGesture { if let onOpen { onOpen() } else { NSWorkspace.shared.open(URL(fileURLWithPath: full)) } }
-        .help("Click: preview · ⌘-click: preview ready to pin a note")
+        .onTapGesture { guard !still else { return }; if let onOpen { onOpen() } else { NSWorkspace.shared.open(URL(fileURLWithPath: full)) } }
+        .help(still ? "" : pinHint ? "Click: preview · ⌘-click: preview ready to pin a note" : openLabel)
         .task(id: "\(path)#\(Self.key(full))#\(focus.map { "\($0)" } ?? "")#\(box)") {
             guard box != .zero else { return }
             image = await Self.load(full, focus: focus, box: box, fill: !fit)
@@ -1016,7 +1021,7 @@ struct BoardImage: View {
             HStack(spacing: 4) {
                 Image(systemName: openLabel == "Preview" ? "arrow.up.left.and.arrow.down.right" : "play.rectangle").font(.system(size: S(9), weight: .bold))
                 Text(openLabel).font(.system(size: S(10.5), weight: .semibold))
-                Text("· ⌘-click to pin").font(.system(size: S(10))).opacity(0.75)
+                if pinHint { Text("· ⌘-click to pin").font(.system(size: S(10))).opacity(0.75) }
             }
             .foregroundStyle(Color(hex: 0x1a1200))
             .padding(.horizontal, 7).padding(.vertical, 3)
@@ -1085,24 +1090,27 @@ struct ShipCard: View {
     let item: ShipItem
     var body: some View { card.linksSessions("test:" + item.id, projectId: board.project.id) }
     @State private var expanded = false
+    @State private var showLocal = false
 
     @ViewBuilder private var card: some View {
         let pick = board.shipPick(item)
         let state = board.shipState(item)
         let prev = board.previousVerdict(item)
-        Card(highlight: state == .toTest || state == .retest ? Brand.blue.opacity(0.55) : nil) {
+        let phase = board.testPhase(item)
+        let prodNow = phase?.prodNow == true && state == .toTest     // only the prod test is left: a green prod card
+        Card(highlight: prodNow ? Brand.green.opacity(0.55) : state == .toTest || state == .retest ? Brand.blue.opacity(0.55) : nil) {
             // Header: the title, its state, then 2–4 short bullets. No gallery: each test shows its own picture.
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(item.title).font(.system(size: S(15.5), weight: .semibold)).foregroundStyle(.white)
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 switch state {
-                case .toTest: Pill(text: "to test", color: Brand.blue)
+                case .toTest: Pill(text: prodNow ? "prod test" : "to test", color: prodNow ? Brand.green : Brand.blue)
                 case .retest: Pill(text: "re-test", color: Brand.blue)
                 case .waiting: Pill(text: (board.effectivePick(item) ?? "refine") + " · waiting on Claude", color: board.effectivePick(item) == "broken" ? Brand.red : Brand.amber)
                 case .ok: Pill(text: "ok", color: Brand.green)
                 case .afterRelease: Pill(text: "after release", color: Brand.amber)
                 }
-                KindPill(kind: item.kind)
+                if !prodNow { KindPill(kind: item.kind) }      // "on your Mac" is behind you
                 if item.status != "local" { Pill(text: item.status.replacingOccurrences(of: "-", with: " "), color: item.status == "live" ? Brand.green : Brand.mute) }
                 Text("\(board.areaName(item.area)) · v\(item.version)" + (item.version > 1 ? ShipItem.whyNames[item.why].map { " · " + $0 } ?? "" : ""))
                     .font(.system(size: S(11))).foregroundStyle(Brand.mute).fixedSize()
@@ -1127,10 +1135,11 @@ struct ShipCard: View {
                     }
                 }
             }.help(BoardText.plain(item.what))
-            KindLine(kind: item.kind, waits: state == .afterRelease, live: item.status == "live", prodTests: item.tests.contains(where: \.prod))
+            KindLine(kind: item.kind, waits: state == .afterRelease, live: item.status == "live", prodTests: item.tests.contains(where: \.prod),
+                     readyToShip: phase?.readyToShip == true && pick == nil)
             ShareTestBar(board: board, item: item)   // a teammate tries the stage / prod tests (ShareTest.swift)
 
-            if state == .toTest || state == .retest { ShotIssues(board: board, item: item) }
+            if state == .toTest || state == .retest, phase?.localDone != true { ShotIssues(board: board, item: item) }
             let pinCount = board.pins("test:" + item.id).count
             let extra = galleryItems.count
             if pinCount > 0 || extra > 0 {
@@ -1162,28 +1171,45 @@ struct ShipCard: View {
             if !item.tests.isEmpty {
                 let fb = board.testFeedback(item)
                 let refines = board.testRefines(item)
-                let checked = Set(fb.filter { $0.value.ok }.map(\.key)).union(refines).count
+                // A locked prod test can't be checked yet: it never holds the count back.
+                let due = phase.map { $0.live ? Array(item.tests.indices) : $0.local } ?? Array(item.tests.indices)
+                let checked = Set(fb.filter { $0.value.ok }.map(\.key)).union(refines).intersection(due).count
                 let notes = refines.count
+                if let phase, phase.localDone {
+                    TestPhaseRow(icon: "checkmark.circle.fill", tag: "① LOCAL",
+                                 text: phase.localOK == phase.local.count ? "All \(phase.local.count) checked" : "\(phase.localOK) of \(phase.local.count) checked",
+                                 detail: phase.local.map { item.tests[$0].label }.joined(separator: " · "), color: phase.live ? Brand.mute : Brand.green, open: $showLocal)
+                    if showLocal { chapters(phase.local, fb, refines) }
+                    if phase.live {
+                        HStack(spacing: 8) {
+                            Image(systemName: "globe").font(.system(size: S(12))).foregroundStyle(Brand.green)
+                            Text("② PROD").font(Brand.label(9)).tracking(0.8).foregroundStyle(Brand.green)
+                            let n = phase.prod.filter { fb[$0]?.ok == true || refines.contains($0) }.count
+                            Text("\(n) of \(phase.prod.count) checked").font(.system(size: S(11.5))).foregroundStyle(Brand.ink)
+                            Spacer()
+                        }.padding(.top, 4)
+                        chapters(phase.prod, fb, refines)
+                    } else {
+                        TestPhaseRow(icon: "lock.fill", tag: "② PROD", text: "Comes back here once it is live",
+                                     detail: phase.prod.map { item.tests[$0].label }.joined(separator: " · "), color: Brand.mute)
+                    }
+                } else {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         PixelIcon(name: "test", size: 10).foregroundStyle(Brand.blue)
                         Text("TESTS").font(Brand.label(9)).tracking(0.8).foregroundStyle(Brand.blue)
-                        Text("\(checked) of \(item.tests.count) checked").font(.system(size: S(11.5))).foregroundStyle(Brand.ink)
+                        Text("\(checked) of \(due.count)\(phase.map { $0.live ? "" : " local" } ?? "") checked").font(.system(size: S(11.5))).foregroundStyle(Brand.ink)
                         if notes > 0 { Text("· \(notes) to refine").font(.system(size: S(11.5), weight: .semibold)).foregroundStyle(Brand.amber) }
                         Spacer()
                     }
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Brand.line)
-                            Capsule().fill(notes > 0 ? Brand.amber : Brand.green).frame(width: g.size.width * CGFloat(checked) / CGFloat(max(item.tests.count, 1)))
+                            Capsule().fill(notes > 0 ? Brand.amber : Brand.green).frame(width: g.size.width * CGFloat(checked) / CGFloat(max(due.count, 1)))
                         }
                     }.frame(height: 4)
                 }
-                ForEach(Array(item.tests.enumerated()), id: \.offset) { i, t in
-                    TestChapter(board: board, item: item, index: i, count: item.tests.count, test: t, feedback: fb[i],
-                                refine: refines.contains(i), openPicture: { img in
-                                    if let k = images.firstIndex(of: img) { openPreview(k) }
-                                })
+                chapters(Array(item.tests.indices), fb, refines)
                 }
             }
 
@@ -1198,6 +1224,18 @@ struct ShipCard: View {
             verdictBar(pick: pick, state: state)
         }
     }
+
+    private func chapters(_ which: [Int], _ fb: [Int: (ok: Bool, note: String)], _ refines: Set<Int>) -> some View {
+        ForEach(which, id: \.self) { i in
+            TestChapter(board: board, item: item, index: i, count: item.tests.count, test: item.tests[i], feedback: fb[i],
+                        refine: refines.contains(i), openPicture: { img in
+                            if let k = images.firstIndex(of: img) { openPreview(k) }
+                        })
+        }
+    }
+
+    /// Local tests done, not answered yet: the OK also ships it (TestPhase.swift).
+    private var okShips: Bool { board.shipPick(item) == nil && board.testPhase(item)?.readyToShip == true }
 
     /// Your verdict, as one bar, the same shape as a choice's answer bar (request r261205-180247): the note
     /// (at most 620 pt wide), the verdicts, then the next step and Discuss on the right.
@@ -1243,14 +1281,14 @@ struct ShipCard: View {
         case "ok": return "OK" + n
         case "refine": return "Refine" + n
         case "broken": return "Broken" + n
-        default: return suggested == "ok" ? "your tests say OK" : suggested == "refine" ? "your tests say Refine" : "not answered yet"
+        default: return board.prodChecked(item) ? "prod checked · closed" : board.testPhase(item)?.prodNow == true && suggested == nil ? "check the prod test" : okShips && suggested == "ok" ? "local tests done · your OK ships it" : suggested == "ok" ? "your tests say OK" : suggested == "refine" ? "your tests say Refine" : "not answered yet"
         }
     }
 
     private func verdicts(_ pick: String?, notes: Bool, compact: Bool) -> some View {
         HStack(spacing: 8) {
             // OK always keeps a label ("+ notes" goes first when the bar is narrow and OK is not your answer).
-            verdictButton("ok", notes && !(compact && pick != nil && pick != "ok") ? "OK + notes" : "OK", "check", Brand.green, pick, compact: false)
+            verdictButton("ok", notes && !(compact && pick != nil && pick != "ok") ? "OK + notes" : okShips ? "OK · ship it" : "OK", "check", Brand.green, pick, compact: false)
             verdictButton("refine", "Refine", "update", Brand.amber, pick, compact: compact)
             verdictButton("broken", "Broken", "cross", Brand.red, pick, compact: compact)
         }
@@ -1304,6 +1342,8 @@ struct ShipCard: View {
         guard board.shipPick(item) == nil, !item.tests.isEmpty else { return nil }
         let fb = board.testFeedback(item)
         if !board.testRefines(item).isEmpty { return "refine" }
+        // Before the release only the local tests can be checked; the locked prod one must not hold the OK back.
+        if let ph = board.testPhase(item), !ph.live { return ph.localDone ? "ok" : nil }
         return fb.values.filter(\.ok).count == item.tests.count ? "ok" : nil
     }
 
@@ -1312,8 +1352,14 @@ struct ShipCard: View {
     @ViewBuilder private func verdictButton(_ k: String, _ title: String, _ icon: String, _ c: Color, _ pick: String?, compact: Bool) -> some View {
         let main = pick == nil && (suggested ?? "ok") == k
         if pick == k || main {
-            PixelCTA(title: title, color: c, icon: icon, selected: pick == k) { board.setShip(item, pick: k) }   // never icon-only
-                .help(pick == k ? "Your verdict" : suggested == k ? "What your test answers point to" : title)
+            PixelCTA(title: title, color: c, icon: icon, selected: pick == k) {   // never icon-only
+                if k == "ok" && okShips { model.authoriseShip(item, in: board.project) }
+                else if k == "ok", let ph = board.testPhase(item), ph.prodNow, board.testRefines(item).isEmpty {
+                    // Only the prod test is left: the OK is its Looks right, and closes the card.
+                    board.setShipAnswer(item, tests: Dictionary(uniqueKeysWithValues: ph.prod.map { ($0, ["ok": true]) }), pick: "ok", note: nil)
+                } else { board.setShip(item, pick: k) }
+            }
+                .help(pick == k ? "Your verdict" : k == "ok" && okShips ? "Your OK authorises the session to ship it · the prod test comes back here once it is live" : suggested == k ? "What your test answers point to" : title)
         } else {
             Button { board.setShip(item, pick: k) } label: {
                 PixelGhost(title: compact ? "" : title, icon: icon, color: c, stroke: c.opacity(0.55), large: true)
@@ -1354,15 +1400,17 @@ struct KindLine: View {
     var waits = false
     var live = false
     var prodTests = false
+    var readyToShip = false
     var body: some View {
         let prodNow = live && prodTests
         let text = waits ? TestKind.waitsLine : prodNow ? "Live now · check the prod test · Looks right closes it"
+            : readyToShip ? "Local tests done · OK ships it, then the prod test comes back here"
             : kind == .online && live ? "Live now · test it there · OK closes it" : kind.okDoes
         HStack(spacing: 7) {
             Image(systemName: waits ? "hourglass" : "arrow.right.circle").font(.system(size: S(10.5)))
             Text(text).font(.system(size: S(11.5)))
         }
-        .foregroundStyle(waits ? Brand.amber : kind.color.opacity(0.9))
+        .foregroundStyle(waits ? Brand.amber : prodNow || readyToShip ? Brand.green : kind.color.opacity(0.9))
     }
 }
 
@@ -1374,8 +1422,8 @@ struct ShipTile: View {
     var body: some View {
         let pick = board.shipPick(item)
         let state = board.shipState(item)
-        Card(highlight: state == .toTest || state == .retest ? Brand.blue.opacity(0.55) : nil) {
-            if let run = item.tests.first?.run {
+        Card(highlight: prodNow ? Brand.green.opacity(0.55) : state == .toTest || state == .retest ? Brand.blue.opacity(0.55) : nil) {
+            if !prodNow, let run = item.tests.first?.run {
                 TestRunPanel(run: run, compact: true, onOpen: openFull).frame(height: S(170))
             } else if let img = picture {
                 BoardImage(dir: board.project.boardDir, path: img, height: S(170), focus: item.focus[img], onOpen: openFull)
@@ -1411,15 +1459,19 @@ struct ShipTile: View {
     }
 
     /// First test picture (the feature), else the first screenshot.
-    private var picture: String? { item.tests.compactMap(\.img).first ?? item.shots.first?.img }
+    private var prodNow: Bool { board.testPhase(item)?.prodNow == true && board.shipState(item) == .toTest }
+    /// The prod test to check now, once only that is left.
+    private var prodTest: ShipTest? { prodNow ? item.tests.first(where: \.prod) : nil }
+    private var picture: String? { prodTest?.img ?? item.tests.compactMap(\.img).first ?? item.shots.first?.img }
     private var checkLine: String {
+        if let t = prodTest { return "On prod: " + (t.check ?? t.label) }
         if item.tests.count == 1, let c = item.tests[0].check { return c }
         if !item.tests.isEmpty { return "\(item.tests.count) tests · " + (item.tests[0].check ?? item.tests[0].label) }
         return item.howTo.first ?? "\(board.areaName(item.area)) · v\(item.version)"
     }
     @ViewBuilder private func statePill(_ s: BoardStore.ShipState) -> some View {
         switch s {
-        case .toTest: Pill(text: "to test", color: Brand.blue)
+        case .toTest: Pill(text: prodNow ? "prod test" : "to test", color: prodNow ? Brand.green : Brand.blue)
         case .retest: Pill(text: "re-test", color: Brand.blue)
         case .waiting: Pill(text: board.effectivePick(item) ?? "refine", color: board.effectivePick(item) == "broken" ? Brand.red : Brand.amber)
         case .ok: Pill(text: "ok", color: Brand.green)

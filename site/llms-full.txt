@@ -1,12 +1,16 @@
 # Steerify: full site text
 
-Source: https://steerify.dev · Updated 2026-11-19
+Source: https://steerify.dev · Updated 2026-12-17
 
 ## What Steerify is
 
-Steerify is a native Mac app for steering Claude Code across your projects. Claude asks, builds and delivers on a board next to its sessions. You choose, look, and say ship. Headline: "You decide. Claude builds." Subline: "Ship more. Read less." Requirements: macOS 15 or later, Claude Code installed. Native Swift app (SwiftTerm terminals, no Electron); about 77 MB of memory with six terminals open.
+Steerify is a native Mac app for steering Claude Code across your projects. Claude asks, builds and delivers on a board next to its sessions. You choose, look, and say ship. Headline: "Steer Claude with 1 click." Category line: "The easy way to run Claude Code". Requirements: macOS 15 or later, Claude Code installed. Native Swift app (SwiftTerm terminals, no Electron); about 77 MB of memory with six terminals open.
 
 Someone has to hold the wheel. Congratulations, it's you.
+
+## Three taps, always the same
+
+Every feature in every project goes through the same three taps: **Pick** one of the options, **Look** at the finished work as pictures, press **OK** to ship it. Many sessions over several projects stay in one grid that shows which ones work and which ones wait for you. All the ideas behind it are on https://steerify.dev/features.html
 
 ## How it works: four moves
 

@@ -130,4 +130,27 @@ rm -rf $T/origin.git; git init -q --bare $T/origin.git
 phone "$P3"
 ok "Confirm with nothing picked: refused"  "$(inbox decks)" "decks: team=3p/open"
 
+echo "8 · the keys: ↑ ↓ options, ↩ pick, B blend in (an invisible window takes them)"
+fresh
+mcp ask_deck "$(deck "$THREE")" >/dev/null
+# Keys on the first page (A suggested): "^" / "|" = ↑ / ↓, "=" = ↩. $1 = the keys, $2 = the answer before.
+keys() {
+  echo "{\"choices\":{\"team-1\":$2},\"history\":[]}" > $B/decisions.json
+  STEERIFY_WORKSPACES=$T/ws.json STEERIFY_PREFS_SUITE=$SUITE perl -e 'alarm 45; exec @ARGV' "$BIN" --background --project decktest --tab choice --open-deck team 0 --keys "$1" 4.5 --snapshot $T/keys.png 9 >/dev/null 2>&1
+  q '(x=>x.pick+(x.mix?"+"+x.mix:""))(d.choices["team-1"]||{})'
+}
+A1='{"pick":"A","at":"2026-12-01T10:00:00.000Z"}'
+ok "↓ then ↩ picks B"                     "$(keys '|=' '{}')" "B"
+ok "↓ then B blends it into A"            "$(keys '|b' $A1)" "A+B"
+ok "B again takes it out"                 "$(keys '|bb' $A1)" "A"
+ok "a blended option you pick leaves the mix" "$(keys '|b=' $A1)" "B"
+ok "↑ goes round to the last option"      "$(keys '^b' $A1)" "A+B"
+ok "B without a pick does nothing"        "$(keys '|b' '{}')" "undefined"
+ok "get_item: pick and mix"               "$(keys '|b' $A1 >/dev/null; mcp get_item '{"ref":"deck:team"}' | sed 's/^ok //' | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const p=JSON.parse(s).pages[0];console.log(p.pick+" + "+p.mix)})')" "A + B"
+rm -rf $T/origin.git; git init -q --bare $T/origin.git
+( cd $T/p && git init -q -b main && git add -A && git -c user.name=t -c user.email=t@t commit -q -m board && git remote add origin $T/origin.git && git push -q origin main ) 2>/dev/null
+phone "$P1"
+inbox answers >/dev/null
+ok "iPhone picks the blended option: no mix left" "$(q 'd.choices["team-1"].pick+"/"+d.choices["team-1"].mix')" "B/undefined"
+
 echo; echo "$PASS passed, $FAIL failed"; [ $FAIL = 0 ]

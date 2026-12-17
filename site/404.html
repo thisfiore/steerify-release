@@ -7,7 +7,7 @@
 // have to its .html before anything is drawn or counted; only a real miss stays on this page (counted in HQ as 404).
 // scripts/check-links.mjs fails when a page in site/ is missing from PAGES.
 (() => {
-  const PAGES = ['releases', 'tutorial', 'privacy', 't3-code-alternative', 'claude-code-session-status', 'story'];
+  const PAGES = ['releases', 'tutorial', 'privacy', 't3-code-alternative', 'claude-code-session-status', 'story', 'features'];
   const p = location.pathname.replace(/\/+$/, '').replace(/\.html?$/, '').toLowerCase(), q = location.search + location.hash;
   const name = p.slice(1);
   let to = '';

@@ -140,8 +140,8 @@ extension AppModel {
         let turn = isWrapped(s) ? nil : yourTurn(s)
         let outlook = outlook(s)
         let wrapped = isWrapped(s)
-        let parts = s.title.components(separatedBy: " · ")
-        let hasVerb = parts.count > 1 && SessionName.verbs.values.contains(parts[0])
+        // The step goes where the verb was ("NEW" → "TEST"), so an iPhone that does not draw the strip yet shows it too.
+        let step = wrapped ? nil : step(s)
         let iconTitle = s.item?.title ?? s.title
         let iconName = PixelArt.cached(iconTitle) ?? PixelArt.pick(iconTitle)
         let icon = PixelArt.icons[iconName] ?? PixelArt.icons["sparkle"]!
@@ -158,8 +158,9 @@ extension AppModel {
         else if let outlook { line = outlook.line }
         else { line = s.moodWord + (s.status == .idle ? " · " + s.repo.name : "") }
         return ["title": s.title, "item": s.item?.ref ?? "", "state": s.status.rawValue, "project": p.name, "remote": s.remoteURL ?? "",
-                "verb": hasVerb ? parts[0] : "", "name": hasVerb ? parts.dropFirst().joined(separator: " · ") : s.title,
-                "stage": wrapped ? "" : (stage(of: s)?.rawValue ?? ""), "line": line, "group": group,
+                "verb": step?.word ?? "", "name": s.title,
+                "stepAt": step.map { String($0.at) } ?? "", "stepOf": step.map { String($0.of) } ?? "", "stepWho": step?.who.rawValue ?? "",
+                "stage": wrapped || step != nil ? "" : (stage(of: s)?.rawValue ?? ""), "line": line, "group": group,
                 "turn": turn?.verb ?? "", "turnRef": turn?.ref ?? "",
                 "icon": icon.rows.joined(separator: "/"), "iconColor": Self.hex(icon.color),
                 "id": s.claudeId ?? "", "pinned": s.pinned ? "1" : "", "named": s.customName == nil ? "" : "1"]

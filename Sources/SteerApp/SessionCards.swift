@@ -192,7 +192,7 @@ struct SessionCardsPane: View {
         // with a TERMINAL label and the session's icon on a tile. Claude's colour for a Claude session, cream for a shell.
         let accent = s.kind == .claude ? Brand.claude : Brand.cream
         let frame = UnevenRoundedRectangle(topLeadingRadius: S(10), topTrailingRadius: S(10))
-        return GeometryReader { geo in
+        return DrawerResize(accent: accent) {
             VStack(spacing: 0) {
                 Rectangle().fill(accent).frame(height: 2)
                 HStack(spacing: S(8)) {
@@ -218,13 +218,95 @@ struct SessionCardsPane: View {
             .background(Color(nsColor: Theme.terminalBg))
             .clipShape(frame)
             .overlay { frame.strokeBorder(accent.opacity(0.6), lineWidth: 1) }
-            // Most of the height for the terminal, a strip of cards above to click back to (request r261204-182202).
-            .frame(height: max(min(geo.size.height - S(90), geo.size.height * 0.86), geo.size.height * 0.62))
-            .frame(maxHeight: .infinity, alignment: .bottom)
         }
         .shadow(color: .black.opacity(0.6), radius: 18, y: -8)
         .transition(.move(edge: .bottom))
     }
+}
+
+/// The terminal drawer's height: drag its top edge, double-click for the standard one (request r261215-145002).
+/// Remembered as a share of the pane for every project. Its own view, so a drag redraws the drawer and not the cards.
+struct DrawerResize<Content: View>: View {
+    let accent: Color
+    @ViewBuilder let content: Content
+    /// 0 = never dragged: the standard height.
+    @AppStorage(Prefs.drawerFraction, store: Prefs.store) private var saved: Double = 0
+    @State private var dragged: CGFloat?      // the height under the pointer, saved when the drag ends
+    @State private var start: CGFloat?
+    @State private var hover = false
+
+    /// Most of the height for the terminal, a strip of cards above to click back to (request r261204-182202).
+    static func standard(_ h: CGFloat) -> CGFloat { max(min(h - S(90), h * 0.86), h * 0.62) }
+    /// Never so small the prompt is gone, never over the whole pane: a strip above stays to click back to the cards.
+    static func clamp(_ v: CGFloat, in h: CGFloat) -> CGFloat {
+        let top = max(h - S(36), 0)
+        return min(max(v, min(S(200), top)), top)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            let height = dragged.map { Self.clamp($0, in: h) } ?? (saved > 0 ? Self.clamp(h * saved, in: h) : Self.standard(h))
+            content
+                .frame(height: height)
+                .overlay(alignment: .top) { handle(height, h) }
+                .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+    }
+
+    private func handle(_ height: CGFloat, _ pane: CGFloat) -> some View {
+        let lit = hover || start != nil
+        return EdgeDragArea(
+            moved: { up in
+                let from = start ?? height
+                if start == nil { start = from }
+                dragged = Self.clamp(from + up, in: pane)
+            },
+            ended: {
+                if let d = dragged, pane > 0 { saved = Double(d / pane) }
+                dragged = nil; start = nil
+            },
+            doubleClicked: { withAnimation(.easeOut(duration: 0.2)) { saved = 0 } })
+            .frame(height: 14)
+            .overlay { Capsule().fill(lit ? Brand.cream : Brand.cream.opacity(0.75)).frame(width: lit ? 52 : 36, height: 4).allowsHitTesting(false) }
+            .pointerStyle(.rowResize)
+            .onHover { hover = $0 }
+            .animation(.easeOut(duration: 0.12), value: lit)
+            .help("Drag to resize · double-click: standard height")
+            .offset(y: -6)
+    }
+}
+
+/// The strip you grab on a horizontal edge: plain AppKit mouse events, so it also works on the first click of a window
+/// that is not active. `moved` gets the distance from the press, up = +.
+private struct EdgeDragArea: NSViewRepresentable {
+    let moved: (CGFloat) -> Void
+    let ended: () -> Void
+    let doubleClicked: () -> Void
+
+    final class Area: NSView {
+        var area: EdgeDragArea?
+        private var pressed: CGFloat?
+        private var moving = false
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func mouseDown(with e: NSEvent) {
+            moving = false
+            if e.clickCount == 2 { pressed = nil; area?.doubleClicked() } else { pressed = e.locationInWindow.y }
+        }
+        override func mouseDragged(with e: NSEvent) {
+            guard let p = pressed else { return }
+            moving = true
+            area?.moved(e.locationInWindow.y - p)
+        }
+        override func mouseUp(with e: NSEvent) {
+            if moving { area?.ended() }
+            pressed = nil; moving = false
+        }
+    }
+
+    func makeNSView(context: Context) -> Area { let v = Area(); v.area = self; return v }
+    func updateNSView(_ v: Area, context: Context) { v.area = self }
 }
 
 // MARK: - Big card: needs you / working
@@ -242,6 +324,7 @@ struct BigSessionCard: View {
         let outlook = model.outlook(session)
         let turn = model.yourTurn(session)
         let act = SessionActivity.read(session.id)
+        let step = model.step(session)
         VStack(alignment: .leading, spacing: S(8)) {
             HStack(alignment: .top, spacing: S(10)) {
                 ZStack(alignment: .bottomTrailing) {
@@ -249,8 +332,7 @@ struct BigSessionCard: View {
                     PulseDot(color: session.moodColor, pulsing: session.status == .working).scaleEffect(0.8).offset(x: 4, y: 4)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    if let tag = itemTag { Text(tag.0).font(Brand.label(8)).tracking(0.6).foregroundStyle(tag.1)
-                        .padding(.horizontal, 4).padding(.vertical, 1).overlay(RoundedRectangle(cornerRadius: 3).stroke(tag.1.opacity(0.7))) }
+                    if let step { StepWord(step: step) }
                     if renaming {
                         SessionRenameField(session: session, editing: $renaming, size: 15)
                     } else {
@@ -262,8 +344,9 @@ struct BigSessionCard: View {
                     }
                 }
                 Spacer(minLength: 4)
-                Text(stateLine(outlook)).font(.system(size: S(11))).foregroundStyle(you ? Brand.amber : Brand.blue).lineLimit(1).fixedSize()
+                Text(stateLine(outlook, turn)).font(.system(size: S(11))).foregroundStyle(you ? Brand.amber : Brand.blue).lineLimit(1).fixedSize()
             }
+            if let step { StepStrip(step: step) }
             if let now = nowLine(outlook, turn) {
                 Text(now).font(.system(size: S(12.5))).foregroundStyle(Brand.ink).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
@@ -299,24 +382,16 @@ struct BigSessionCard: View {
         .onReceive(NotificationCenter.default.publisher(for: .steerifyRenameSession)) { n in if n.object as? UUID == session.id { renaming = true } }
     }
 
-    /// The board item it works on: CHOICE / ROADMAP / RELEASE … in that tab's colour.
-    private var itemTag: (String, Color)? {
-        guard let ref = session.item?.ref else { return nil }
-        let kind = ref.split(separator: ":").first.map(String.init) ?? ""
-        let map: [String: (String, Color)] = ["choice": ("CHOICE", Brand.amber), "road": ("ROADMAP", Brand.green), "test": ("TO TEST", Brand.blue),
-                                              "release": ("RELEASE", Brand.claude), "task": ("TASK", Brand.claude), "request": ("REQUEST", Brand.cream),
-                                              "track": ("CHAPTER", Brand.green), "req": ("RULE", Brand.violet)]
-        return map[kind]
-    }
-
-    private func stateLine(_ o: SessionOutlook?) -> String {
+    private func stateLine(_ o: SessionOutlook?, _ turn: BoardTurn?) -> String {
         let since = session.statusAt.map { Int(-$0.timeIntervalSinceNow / 60) } ?? 0
         let t = since < 1 ? "now" : since < 60 ? "\(since) min" : "\(since / 60) h"
         if session.status == .waiting { return "● needs you · \(t)" }
         switch o {
         case .ask?: return "● asks you · \(t)"
         case .next?: return "● next step · \(t)"
-        default: return "\(session.moodWord) · \(t)"
+        default:
+            if turn != nil { return "● your turn · \(t)" }
+            return session.status == .idle ? session.moodWord : "\(session.moodWord) · \(t)"     // "idle 10m" has its time already
         }
     }
 
@@ -359,7 +434,14 @@ struct CompactSessionRow: View {
             }
             Spacer(minLength: 4)
             if hover, let turn { TurnButton(session: session, turn: turn) }
-            else { Text(meta).font(.system(size: S(10.5))).foregroundStyle(Brand.mute).lineLimit(1).fixedSize() }
+            else {
+                let step = model.step(session)
+                if let meta = meta(step) { Text(meta).font(.system(size: S(10.5))).foregroundStyle(Brand.mute).lineLimit(1) }
+                if let step {
+                    StepWord(step: step)
+                    StepStrip(step: step, mini: true)
+                }
+            }
             // Every row can show its terminal too (pinned notes on the choice).
             Button(action: open) { Image(systemName: "terminal").font(.system(size: S(10.5))) }
                 .buttonStyle(SteerButton()).foregroundStyle(hover ? Brand.cream : Brand.mute).help("Open its terminal")
@@ -378,12 +460,14 @@ struct CompactSessionRow: View {
         .onReceive(NotificationCenter.default.publisher(for: .steerifyRenameSession)) { n in if n.object as? UUID == session.id { renaming = true } }
     }
 
-    private var meta: String {
+    /// What the step does not say: how long it is idle, why it is done. Without steps (free sessions, shells) the state.
+    private func meta(_ step: SessionStep?) -> String? {
         switch group {
-        case .release: return model.handedOff(session) ? "shipping" : "✓ ok"
-        case .test: return "to test"
-        case .done: return model.isReleased(session) ? "released" : (model.outlook(session)?.line.replacingOccurrences(of: "done · ", with: "") ?? "done")
-        default: return session.moodWord
+        case .done:
+            if step?.who == .live { return nil }
+            return model.isReleased(session) ? "released" : (model.outlook(session)?.line.replacingOccurrences(of: "done · ", with: "") ?? "done")
+        case .release, .test: return step == nil ? session.moodWord : nil
+        default: return step == nil ? session.moodWord : session.moodWord.replacingOccurrences(of: "idle ", with: "")
         }
     }
 }

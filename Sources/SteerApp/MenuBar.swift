@@ -206,7 +206,7 @@ struct MenuBarPanel: View {
             }
             ForEach(shownSessions) { s in
                 Button { go { model.selectedProjectId = s.projectId; model.selectedSession[s.projectId] = s.id } } label: {
-                    MenuSessionRow(session: s, project: model.projects.first { $0.id == s.projectId }?.name ?? "", outlook: model.outlook(s), turn: model.yourTurn(s))
+                    MenuSessionRow(session: s, project: model.projects.first { $0.id == s.projectId }?.name ?? "", outlook: model.outlook(s), turn: model.yourTurn(s), step: model.step(s))
                 }.buttonStyle(SteerButton())
             }
         }
@@ -287,6 +287,7 @@ struct MenuSessionRow: View {
     let project: String
     var outlook: SessionOutlook? = nil
     var turn: BoardTurn? = nil
+    var step: SessionStep? = nil
     var body: some View {
         let st = session.kind == .claude ? session.status : (session.running ? .working : .ended)
         let (word, c): (String, Color) = {
@@ -311,6 +312,7 @@ struct MenuSessionRow: View {
             Text(session.title).font(.system(size: 12)).foregroundStyle(Brand.ink).lineLimit(1)
             Text(project).font(.system(size: 10.5)).foregroundStyle(Brand.mute).lineLimit(1).layoutPriority(-1)
             Spacer(minLength: 4)
+            if let step { StepStrip(step: step, mini: true) }
             Text(word).font(.system(size: 10.5)).foregroundStyle(c).lineLimit(1)
         }
         .padding(.horizontal, 9).padding(.vertical, 5)

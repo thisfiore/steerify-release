@@ -158,7 +158,7 @@
     const s = make(hero, {
       tod: 'dawn', sea: 12, cls: 'hz-hero', place: (b) => hero.prepend(b),
       height: () => {
-        const vid = hero.querySelector('.herovid');
+        const vid = hero.querySelector(".hero-app, .herovid");
         return Math.max(200, vid ? vid.getBoundingClientRect().top - hero.getBoundingClientRect().top + 24 : hero.offsetHeight);
       },
     });

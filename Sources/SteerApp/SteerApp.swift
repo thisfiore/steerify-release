@@ -38,7 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `--window-height <n>`: taller test shots (a whole To test card).
         let mainH = a0.firstIndex(of: "--window-height").flatMap { $0 + 1 < a0.count ? Double(a0[$0 + 1]) : nil } ?? 940
         let size = whatsNew ? NSSize(width: 380, height: 330) : panelOnly ? NSSize(width: 320, height: 760) : manager ? NSSize(width: 960, height: 620) : NSSize(width: mainW, height: mainH)
-        let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size),
+        // `--snapshot` + `--keys`: the invisible window takes the keys itself; your own keyboard focus never moves.
+        let quietKeys = a0.contains("--snapshot") && a0.contains("--keys")
+        let w = (quietKeys ? QuietKeyWindow.self : NSWindow.self).init(contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size),
                          styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         w.contentViewController = host
         w.setContentSize(size)
@@ -46,12 +48,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         w.isRestorable = false
         w.identifier = NSUserInterfaceItemIdentifier("main-test")   // the window questions attach to (FolderDrop.swift)
         w.orderFrontRegardless()
+        if quietKeys { w.becomeKey() }
         testWindow = w
         // `--snapshot <file.png> [seconds]`: render the window (titlebar + toolbar included) to a PNG, then quit.
         let a = CommandLine.arguments
-        if a.contains("--snapshot") || (a.contains("--views-check") && !a.contains("--visible")) || a.contains("--scroll-bench") || a.contains("--churn-bench") || a.contains("--switch-bench") {
-            // Snapshot and speed runs render without ever showing: transparent, click-through (the window still lays
-            // out and draws, so the timings hold; nothing appears over what you are doing).
+        if a.contains("--snapshot") || !["--visible", "--shot", "--record"].contains(where: a.contains) {
+            // Every test copy renders without ever showing: transparent, click-through (the window still lays out and
+            // draws, so the timings hold; nothing appears over what you are doing). A window on screen must be asked
+            // for: --visible, or --shot / --record, which need it (17 Dec: a check without --snapshot popped up).
             w.alphaValue = 0
             w.ignoresMouseEvents = true
         }
@@ -130,20 +134,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let at = (i + 3 < a.count ? Double(a[i + 3]) : nil) ?? 4
             DispatchQueue.main.asyncAfter(deadline: .now() + at) { PerfBench.click(w, x: x, y: y) }
         }
+        // Test hook: `--drag <x> <y> <dy> [seconds]`: press at that point, move by dy points (down = +), release;
+        // dy 0 = a double-click there. Repeatable. Reaches AppKit views only: SwiftUI gestures need the app active.
+        for (i, s) in a.enumerated() where s == "--drag" && i + 3 < a.count {
+            guard let x = Double(a[i + 1]), let y = Double(a[i + 2]), let dy = Double(a[i + 3]) else { continue }
+            let at = (i + 4 < a.count ? Double(a[i + 4]) : nil) ?? 4
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) { PerfBench.drag(w, x: x, y: y, dy: dy) }
+        }
         // Test hook: `--keys <chars> [seconds]`: type these keys into the window (one every 0.6 s, "_" = Space), e.g.
         // `--preview test:x --keys __ 3` walks the full-screen preview with Space.
-        if let i = a.firstIndex(of: "--keys"), i + 1 < a.count {
+        // Repeatable (each `--keys` has its own start); "=" = Return.
+        for (i, s) in a.enumerated() where s == "--keys" && i + 1 < a.count {
             let keys = Array(a[i + 1]), at = (i + 2 < a.count ? Double(a[i + 2]) : nil) ?? 3
             for (n, k) in keys.enumerated() {
                 DispatchQueue.main.asyncAfter(deadline: .now() + at + Double(n) * 0.6) {
-                    // "_" = space, ">" / "<" = the arrow keys.
-                    let arrow = k == ">" ? 124 : k == "<" ? 123 : 0
-                    let c = k == "_" ? " " : arrow > 0 ? String(UnicodeScalar(arrow == 124 ? NSRightArrowFunctionKey : NSLeftArrowFunctionKey)!) : String(k)
-                    let code: UInt16 = k == "_" ? 49 : UInt16(arrow)
+                    // "_" = space, ">" / "<" = the arrow keys → ←, "^" / "|" = ↑ ↓.
+                    let arrow = ([">": 124, "<": 123, "^": 126, "|": 125] as [Character: Int])[k] ?? 0
+                    let arrowChar = [124: NSRightArrowFunctionKey, 123: NSLeftArrowFunctionKey, 126: NSUpArrowFunctionKey, 125: NSDownArrowFunctionKey][arrow] ?? 0
+                    let c = k == "_" ? " " : k == "=" ? "\r" : arrow > 0 ? String(UnicodeScalar(arrowChar)!) : String(k)
+                    let code: UInt16 = k == "_" ? 49 : k == "=" ? 36 : arrow > 0 ? UInt16(arrow) : (["1": 18, "2": 19, "3": 20] as [Character: UInt16])[k] ?? 0
                     for t in [NSEvent.EventType.keyDown, .keyUp] {
                         if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                     windowNumber: w.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c,
-                                                    isARepeat: false, keyCode: code) { NSApp.postEvent(e, atStart: false) }
+                                                    isARepeat: false, keyCode: code) { if w is QuietKeyWindow { w.sendEvent(e) } else { NSApp.postEvent(e, atStart: false) } }
                     }
                 }
             }
@@ -160,6 +173,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 NSApp.terminate(nil)
             }
+        }
+        // Test hook: `--record <dir> <seconds> [fps] [start]`: the window as frames for the landing clips (Recorder.swift).
+        if let i = a.firstIndex(of: "--record"), i + 2 < a.count, let secs = Double(a[i + 2]) {
+            let fps = (i + 3 < a.count ? Double(a[i + 3]) : nil) ?? 30, at = (i + 4 < a.count ? Double(a[i + 4]) : nil) ?? 3
+            Recorder.start(w, dir: a[i + 1], seconds: secs, fps: fps, at: at, offscreen: !a.contains("--record-here"))
         }
         // Test hook: `--press-update [seconds]` (with --background): press Update in the top bar (a click can't reach
         // the toolbar). With Claude sessions at work it asks first; the restart itself is only logged.
@@ -294,12 +312,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum SteerifyMain {
     static func main() {
         if CommandLine.arguments.contains("--mcp") { SteerifyMCP.run() }
+        // `--setup-digest <folder> <board>`: print the fast setup's brief for a folder (scripts/setup-time.sh times it).
+        if let i = CommandLine.arguments.firstIndex(of: "--setup-digest"), i + 2 < CommandLine.arguments.count {
+            let dir = CommandLine.arguments[i + 1], board = CommandLine.arguments[i + 2]
+            let name = (dir as NSString).lastPathComponent
+            let p = Project(id: BoardFiles.slug(name).lowercased(), name: name, boardDir: board, port: 0,
+                            repos: [Repo(name: name, path: dir, git: nil)])
+            print(SetupStart.brief(p)); exit(0)
+        }
         if let i = CommandLine.arguments.firstIndex(of: "--intel-scan") { IntelWatch.runCheck(Array(CommandLine.arguments[(i + 1)...])) }
         if let i = CommandLine.arguments.firstIndex(of: "--board-guard-check") { BoardGuardCheck.run(Array(CommandLine.arguments[(i + 1)...])) }
         if let i = CommandLine.arguments.firstIndex(of: "--local-ai-check"), i + 1 < CommandLine.arguments.count {
             let dir = CommandLine.arguments[i + 1]
             Task { @MainActor in await LocalAICheck.run(dir) }
             dispatchMain()
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "--name-check"), i + 1 < CommandLine.arguments.count {
+            let a = CommandLine.arguments
+            Task { @MainActor in await SessionNameCheck.run(a[i + 1], i + 2 < a.count ? Int(a[i + 2]) ?? 40 : 40); exit(0) }
+            dispatchMain()
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "--step-check"), i + 1 < CommandLine.arguments.count {
+            MainActor.assumeIsolated { SessionStepCheck.run(CommandLine.arguments[i + 1]) }
+            exit(0)
         }
         if let i = CommandLine.arguments.firstIndex(of: "--outlook-check"), i + 1 < CommandLine.arguments.count {
             MainActor.assumeIsolated { SessionOutlookCheck.run(CommandLine.arguments[i + 1]) }
@@ -684,13 +719,16 @@ struct SteerApp: App {
             let wait = i + 2 < a.count ? Double(a[i + 2]) ?? 8 : 8
             DispatchQueue.main.asyncAfter(deadline: .now() + wait) { ProcessHub.shared.freePort(spec, in: p) }
         }
+        if let i = a.firstIndex(of: "--ship-ok-demo"), i + 2 < a.count { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { ShipOKDemo.run(m, test: a[i + 1], session: a[i + 2]) } }
         if a.contains("--origin-ping-demo") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { OriginPingDemo.run(m) } }
         if let i = a.firstIndex(of: "--ship-handoff-demo"), i + 1 < a.count {
             let stop = i + 2 < a.count && !a[i + 2].hasPrefix("--") ? a[i + 2] : "live"
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { ShipHandoffDemo.run(m, a[i + 1], stop: stop) }
         }
         if let i = a.firstIndex(of: "--shells-demo"), i + 1 < a.count { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { ShellsDemo.run(m, a[i + 1]) } }
+        if a.contains("--names-demo") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { SessionNamesDemo.run(m) } }
         if let i = a.firstIndex(of: "--flow-demo"), i + 1 < a.count { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { SessionFlowDemo.run(m, a[i + 1]) } }
+        if let i = a.firstIndex(of: "--flow-script"), i + 1 < a.count { SessionFlowScript.run(m, a[i + 1]) }
         // Test hook: `--stuck-demo <item ref>` opens a dry session (claude never starts): 20 s later its card says why + Restart.
         if let i = a.firstIndex(of: "--stuck-demo"), i + 1 < a.count, let p = m.project {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -856,4 +894,11 @@ struct SteerApp: App {
             SettingsView().environmentObject(model).tint(Brand.amber).id(preset)
         }
 }
+}
+
+/// The invisible window of a `--snapshot … --keys …` test run: it believes it is the key window, so SwiftUI gives it
+/// focus and it hears the keys sent to it, while the app in front keeps the real keyboard.
+final class QuietKeyWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var canBecomeKey: Bool { true }
 }

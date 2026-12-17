@@ -33,12 +33,22 @@ enum ProjectSetup {
         b.loadedAt != .distantPast && isBlank(b) && !skipped(b.project.id)
     }
 
-    enum Phase { case welcome, live, board }
+    /// `first` = What first? (SetupFast.swift): right after Set up, until you pick Fix a bug · New feature · Build my roadmap.
+    enum Phase { case welcome, first, live, board }
 
     @MainActor static func phase(_ b: BoardStore, _ model: AppModel) -> Phase {
         let p = b.project
         let running = model.sessions.contains { $0.projectId == p.id && $0.covers("setup:" + p.id) && $0.running }
-        if running { return leftLive.contains(p.id) ? .board : .live }
+        if SetupStart.isFast(p), SetupStart.chosen(p.id) == nil, b.lastLink("setup:" + p.id) != nil || running,
+           b.chapters.isEmpty, b.decisions.isEmpty, b.ships.isEmpty, !leftLive.contains(p.id) {
+            // Set up was pressed and you have not picked how to start yet: reading (or read) → What first?
+            if running || !b.goal.trimmingCharacters(in: .whitespaces).isEmpty { return .first }
+        }
+        if running {
+            // The fast setup's session stays open once it wrote the goal; only the roadmap pass gets the live view.
+            if SetupStart.isFast(p), SetupStart.chosen(p.id) != "roadmap" { return .board }
+            return leftLive.contains(p.id) ? .board : .live
+        }
         return needsWelcome(b) ? .welcome : .board
     }
 
@@ -50,18 +60,20 @@ enum ProjectSetup {
 }
 
 /// Picks the screen for the project's setup phase. Observes the board, so it moves on by itself as Claude writes.
-struct SetupGate<Content: View, Live: View, Welcome: View>: View {
+struct SetupGate<Content: View, Live: View, Welcome: View, First: View>: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var board: BoardStore
     @ViewBuilder let content: Content
     @ViewBuilder let live: Live
     @ViewBuilder let welcome: Welcome
+    @ViewBuilder let first: First
     @State private var tick = 0     // re-render after "Start empty" / "Open the full board" (not observed otherwise)
 
     var body: some View {
         Group {
             switch ProjectSetup.phase(board, model) {
             case .welcome: welcome
+            case .first: first
             case .live: live
             case .board: content
             }
@@ -158,7 +170,8 @@ struct SetupModal: View {
     @State private var sailFrom: Date?
 
     private var p: Project { board.project }
-    private var started: Bool { board.lastLink("setup:" + p.id) != nil }
+    private var started: Bool { !fast && board.lastLink("setup:" + p.id) != nil }
+    private var fast: Bool { SetupStart.isFast(p) }
     private var boardFolder: String {
         let repo = p.repos.first.map { ($0.path as NSString).lastPathComponent } ?? p.name
         return p.boardDir.hasSuffix("/.steerify") ? "\(repo)/.steerify/" : (p.boardDir as NSString).lastPathComponent + "/"
@@ -183,6 +196,7 @@ struct SetupModal: View {
                 Text(started ? "Finish setting up \(p.name)" : "Set up \(p.name) with Claude")
                     .font(.system(size: S(24), weight: .bold)).foregroundStyle(.white).multilineTextAlignment(.center)
                 Text(started ? "Claude picks up where it stopped. Nothing it drafted is lost."
+                             : fast ? "About 20 seconds, no questions. Then you pick:\nfix a bug, a new feature or your roadmap."
                              : "Claude reads the project, asks you a few questions,\nand drafts the board for you to approve.")
                     .font(.system(size: S(13.5))).foregroundStyle(Brand.mute).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -192,16 +206,22 @@ struct SetupModal: View {
                 .help("Starts a Claude Code session: /steerify init")
 
                 HStack(alignment: .top, spacing: S(14)) {
-                    step("Reads the project", "Code, README, git history, your past Claude chats here.")
-                    step("Asks you", "Choices with pictures, on the board.")
-                    step("Drafts the board", "Goal, requirements, roadmap. You approve.")
+                    if fast {
+                        step("Reads the project", "README, packages, last commits, your past Claude chats.")
+                        step("Writes the basics", "What it is and its parts. No questions.")
+                        step("You pick a start", "Fix a bug, a new feature, or build the roadmap.")
+                    } else {
+                        step("Reads the project", "Code, README, git history, your past Claude chats here.")
+                        step("Asks you", "Choices with pictures, on the board.")
+                        step("Drafts the board", "Goal, requirements, roadmap. You approve.")
+                    }
                 }
                 .padding(.top, S(4))
 
                 Rectangle().fill(Brand.line).frame(height: 1)
                 (Text("Writes ").foregroundStyle(Brand.ink).fontWeight(.semibold) + Text("only in \(boardFolder) · ").foregroundStyle(Brand.mute)
                  + Text("Sends ").foregroundStyle(Brand.ink).fontWeight(.semibold) + Text("what Claude reads to Anthropic · ").foregroundStyle(Brand.mute)
-                 + Text("Never ").foregroundStyle(Brand.ink).fontWeight(.semibold) + Text("pushes or deploys · ~10 min, resume any time").foregroundStyle(Brand.mute))
+                 + Text("Never ").foregroundStyle(Brand.ink).fontWeight(.semibold) + Text(fast ? "pushes or deploys · ~20 s" : "pushes or deploys · ~10 min, resume any time").foregroundStyle(Brand.mute))
                     .font(.system(size: S(11.5))).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
 
                 Button("Skip, start with an empty board") {
@@ -232,6 +252,7 @@ struct SetupModal: View {
     private func setSail() {
         guard sailFrom == nil else { return }
         sailFrom = Date()
+        if fast { SetupStart.pressed(p.id) }   // the 20 s budget counts from the click
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { setUp() }
     }
 
@@ -239,8 +260,11 @@ struct SetupModal: View {
         PastConversations.link(p, board: board)
         Onboarding.shared.setupStarted()   // the pixel mate takes over once the board is drafted
         // Test copies (`--dry-sessions`) echo the command instead of starting Claude.
+        // Fast (choice setup-20s A): a new conversation at low effort with the digest in its brief → What first? at once.
         let s = model.start(projectId: p.id, item: ProjectSetup.ref(p), intent: .initialize,
-                            dry: CommandLine.arguments.contains("--dry-sessions"))
+                            dry: CommandLine.arguments.contains("--dry-sessions"),
+                            extraBrief: fast ? SetupStart.brief(p) : nil, fresh: fast, effort: fast ? .low : nil,
+                            allow: fast ? ["mcp__steerify__set_project"] : [])
         // Test hook: `--setup-idle` (with --dry-sessions): the setup session stops after 3 s, as Claude does after asking.
         if CommandLine.arguments.contains("--setup-idle"), CommandLine.arguments.contains("--dry-sessions"), let s {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { s.status = .idle; model.sessionsChanged() }

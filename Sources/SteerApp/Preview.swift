@@ -635,7 +635,8 @@ struct PreviewOverlay: View {
             let notes = board.shipNotes(s)
             NotesForClaude(notes: notes, pick: pick)
             // The verdict is the main call to action: OK full width and large, Refine / Broken smaller under it.
-            verdictButton(s, "ok", notes.isEmpty ? "✓ OK" : "✓ OK + notes", Brand.green, pick, large: true)
+            let ships = pick == nil && board.testPhase(s)?.readyToShip == true   // local done: the OK ships it (TestPhase.swift)
+            verdictButton(s, "ok", (notes.isEmpty ? "✓ OK" : "✓ OK + notes") + (ships ? " · ship it" : ""), Brand.green, pick, large: true, ships: ships)
             HStack(spacing: 6) {
                 verdictButton(s, "refine", "↻ Refine", Brand.amber, pick)
                 verdictButton(s, "broken", "✕ Broken", Brand.red, pick)
@@ -663,9 +664,9 @@ struct PreviewOverlay: View {
         }
     }
 
-    private func verdictButton(_ s: ShipItem, _ k: String, _ title: String, _ c: Color, _ pick: String?, large: Bool = false) -> some View {
+    private func verdictButton(_ s: ShipItem, _ k: String, _ title: String, _ c: Color, _ pick: String?, large: Bool = false, ships: Bool = false) -> some View {
         let r: CGFloat = large ? 12 : 9
-        return Button { board.setShip(s, pick: k) } label: {
+        return Button { if ships { close(); model.authoriseShip(s, in: board.project) } else { board.setShip(s, pick: k) } } label: {
             Text(title).font(.system(size: S(large ? 13.5 : 11.5), weight: large ? .bold : .semibold))
                 .frame(maxWidth: .infinity).padding(.vertical, large ? 9 : 6)
                 .foregroundStyle(pick == k ? Color.black : c)

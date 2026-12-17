@@ -390,7 +390,7 @@ extension AppModel {
             let s = TerminalSession(project: p, repo: repo, kind: .claude, item: item, command: ["--resume", cid, ask],
                                     dry: CommandLine.arguments.contains("--dry-sessions"), claudeId: cid)
             if let d = link?.dir, FileManager.default.fileExists(atPath: d) { s.workdir = d }
-            s.title = SessionName.short(item.title ?? item.ref, intent: Intent.discuss.rawValue)
+            s.title = quickName(item, in: p)
             open(s)
         case .fresh:
             let s = start(projectId: p.id, item: item, intent: .discuss, dry: CommandLine.arguments.contains("--dry-sessions"),
@@ -486,15 +486,15 @@ struct TasksScreen: View {
                         if !done.isEmpty { group("DONE") { ForEach(Array(done)) { r in row(r) } } }
                     }
                     .padding(12)
+                    .toastRoom()
                 }
-                .toastRoom()
                 .frame(width: wide && open != nil ? S(460) : g.size.width).clipped()
                 if wide, let r = open {
                     Rectangle().fill(Brand.line).frame(width: 1)
                     ScrollView {
                         TaskReportPanel(board: board, run: r, task: byId[r.task], inline: false) { closed = true }
+                            .toastRoom()
                     }
-                    .toastRoom()
                     .frame(maxWidth: .infinity)
                 }
             }

@@ -14,7 +14,7 @@
     const v = el.querySelector('video'), btn = el.querySelector('[data-play]'), end = el.querySelector('.hv-end');
     const list = [{ name: el.dataset.herovid, title: 'Steerify in 47 seconds' }].concat([...document.querySelectorAll('[data-ep]')].map((b) => ({ name: b.dataset.ep, title: b.querySelector('b').textContent })));
     el.classList.toggle('vert', upright());
-    let seen = false, on = false, cur = 0, timer = 0;
+    let seen = false, on = false, cur = 0, timer = 0, arriving = false;
     const load = (i) => { cur = i; v.poster = poster(list[i].name); v.src = file(list[i].name); };
     const hideEnd = () => { clearInterval(timer); if (end) end.hidden = true; };
     function preview() {
@@ -50,7 +50,7 @@
       end.querySelector('[data-replay]').addEventListener('click', () => start(cur));
       end.querySelector('a').addEventListener('click', () => preview());
     }
-    if ('IntersectionObserver' in window) new IntersectionObserver((es) => { seen = es[0].isIntersecting; if (!on || !seen) preview(); }, { threshold: .35 }).observe(el);
+    if ('IntersectionObserver' in window) new IntersectionObserver((es) => { const vis = es[es.length - 1].isIntersecting; if (arriving && !vis) return; seen = vis; if (!on || !seen) preview(); }, { threshold: .35 }).observe(el);
     else { seen = true; preview(); }
 
     // MARKETING LINKS — DO NOT REMOVE (they are in emails and posts already sent; see .steerify/README.md).
@@ -65,7 +65,17 @@
       const long = { 'getting-started': 'start', 'why-simple': 'why-simple', 'why-pro': 'why-pro' };
       if (long[want]) { location.replace('tutorial.html#' + long[want]); return; }
       const i = Math.max(0, list.findIndex((x) => x.name === want));
-      el.scrollIntoView({ block: 'center' }); seen = true; start(i);
+      // Arrive on the player and stay on it while the page above still loads and grows; the visitor's first move ends that.
+      const centre = () => el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      arriving = true; centre(); seen = true; start(i);
+      if (window.addEventListener && window.ResizeObserver) {
+        const ro = new ResizeObserver(() => { if (arriving) centre(); });
+        const done = () => { arriving = false; ro.disconnect(); };
+        ro.observe(document.body);
+        ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((e) => window.addEventListener(e, done, { once: true, passive: true }));
+        const settle = () => setTimeout(done, 4000);
+        if (document.readyState === 'complete') settle(); else window.addEventListener('load', settle, { once: true });
+      } else arriving = false;
       v.play().catch(() => { if (i === 0) preview(); });
     }
   });

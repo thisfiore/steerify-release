@@ -1,0 +1,32 @@
+{
+  "_": "Landing clips: real app screenshots (site/assets/shots/demo, from scripts/demo-shots.sh) with a camera, a cursor and crossfades. Coordinates are fractions of the screenshot: from/to = [centre x, centre y, zoom], move/at = when, as fractions of the shot; click = when the cursor clicks. The last shot fades back into the first, so every clip loops. Rendered by scripts/landing-clips.mjs.",
+  "size": [1600, 1044],
+  "fps": 30,
+  "_rec": "A shot with \"rec\": \"<name>\" plays a real recording of the app (scripts/landing-record.sh → build/clips/<name>); \"@first:<name>\" is its first frame, so the clip loops without a jump.",
+  "clips": {
+    "hero": [
+      { "img": "choice-making", "dur": 4.4, "from": [0.5, 0.5, 1], "to": [0.86, 0.25, 1.9], "move": [0.12, 0.5], "cursor": { "from": [0.62, 0.5], "to": [0.89, 0.21], "at": [0.45, 0.72], "click": 0.78} },
+      { "img": "test-preview", "dur": 4.6, "from": [0.5, 0.5, 1], "to": [0.88, 0.33, 1.9], "move": [0.2, 0.55], "cursor": { "from": [0.66, 0.55], "to": [0.89, 0.426], "at": [0.52, 0.76], "click": 0.8} }
+    ],
+    "tour-ask": [
+      { "img": "new-request", "dur": 2.6, "from": [0.5, 0.5, 1], "to": [0.5, 0.33, 1.55], "move": [0.15, 0.9] },
+      { "img": "request-mark", "dur": 4.6, "from": [0.5, 0.42, 1.55], "to": [0.55, 0.8, 1.55], "move": [0.4, 0.75], "cursor": { "from": [0.44, 0.52], "to": [0.62, 0.957], "at": [0.55, 0.84], "click": 0.88} }
+    ],
+    "tour-look": [
+      { "img": "test", "dur": 3.4, "from": [0.5, 0.5, 1], "to": [0.45, 0.45, 1.45], "move": [0.1, 0.55], "cursor": { "from": [0.6, 0.66], "to": [0.53, 0.46], "at": [0.5, 0.82], "click": 0.86} },
+      { "img": "test-preview", "dur": 4.2, "from": [0.5, 0.5, 1], "to": [0.88, 0.32, 2.0], "move": [0.15, 0.6], "cursor": { "from": [0.7, 0.5], "to": [0.89, 0.426], "at": [0.55, 0.8], "click": 0.84} }
+    ],
+    "tour-ship": [
+      { "img": "shipping", "dur": 3.0, "from": [0.5, 0.5, 1], "to": [0.35, 0.52, 1.7], "move": [0.1, 0.7] },
+      { "img": "ship", "dur": 3.8, "from": [0.35, 0.52, 1.7], "to": [0.35, 0.58, 1.7], "move": [0.1, 0.9], "cursor": { "from": [0.46, 0.62], "to": [0.348, 0.71], "at": [0.4, 0.72], "click": 0.76} }
+    ],
+    "tour-pick": [
+      { "rec": "deck", "dur": 13.4, "from": [0.5, 0.5, 1] },
+      { "img": "@first:deck", "dur": 0.6}
+    ],
+    "tour-build": [
+      { "rec": "grid", "dur": 10.4, "from": [0.668, 0.38, 1.52] },
+      { "img": "@first:grid", "dur": 0.6, "from": [0.668, 0.38, 1.52] }
+    ]
+  }
+}

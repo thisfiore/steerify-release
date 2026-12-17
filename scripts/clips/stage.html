@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- One landing clip, drawn at any time t: real app screenshots, a camera (zoom + pan), a cursor that clicks,
+     crossfades between shots. scripts/landing-clips.mjs sets window.CLIP and calls window.frame(t) per frame. -->
+<style>
+  html, body { margin: 0; background: #0b0c0e; overflow: hidden }
+  #f { position: relative; overflow: hidden; background: #0b0c0e }
+  .shot { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform, opacity }
+  .shot img { display: block; width: 100%; height: 100% }
+  #cur { position: absolute; left: 0; top: 0; width: 34px; height: 48px; transform-origin: 3px 3px; z-index: 5; filter: drop-shadow(0 4px 6px rgba(0,0,0,.45)) }
+  #ring { position: absolute; left: 0; top: 0; width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%; border: 4px solid #ffb020; box-sizing: border-box; z-index: 4; opacity: 0 }
+</style>
+<div id="f"><div id="ring"></div>
+  <svg id="cur" viewBox="0 0 17 24"><path d="M1.5 1.5v18.2l4.6-4.4 2.9 6.9 3.1-1.3-2.9-6.8h6.4z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>
+</div>
+<script>
+const ease = (x) => x < 0 ? 0 : x > 1 ? 1 : x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const lerp = (a, b, k) => a + (b - a) * k;
+let F, W, H, layers = [], starts = [], total = 0, FADE = .6;
+window.setup = async (clip) => {
+  window.CLIP = clip; [W, H] = clip.size; F = document.getElementById('f');
+  F.style.width = W + 'px'; F.style.height = H + 'px';
+  FADE = clip.fade ?? .6;
+  for (const s of clip.shots) {
+    const d = document.createElement('div'); d.className = 'shot';
+    // a recording (s.frames = [{src, t}]) shows the frame of its moment; a picture (s.img) stays still
+    const im = new Image(); im.src = s.frames ? s.frames[0].src : s.img; d.appendChild(im); F.insertBefore(d, F.firstChild);
+    await im.decode();
+    // cover the frame at zoom 1
+    const k = Math.max(W / im.naturalWidth, H / im.naturalHeight);
+    layers.push({ el: d, im, dw: im.naturalWidth * k, dh: im.naturalHeight * k });
+    d.style.width = layers.at(-1).dw + 'px'; d.style.height = layers.at(-1).dh + 'px';
+    starts.push(total); total += s.dur;
+  }
+  return total;
+};
+// camera of shot i at local time tl → {x, y, z}: the screen offset and scale of the image
+function cam(i, tl) {
+  const s = CLIP.shots[i], L = layers[i];
+  const [a, b] = s.move || [0, 1];
+  const k = ease((tl / s.dur - a) / (b - a));
+  const from = s.from || [.5, .5, 1], to = s.to || from;
+  const cx = lerp(from[0], to[0], k), cy = lerp(from[1], to[1], k), z = lerp(from[2], to[2], k);
+  const w = L.dw * z, h = L.dh * z;
+  const x = Math.min(0, Math.max(W - w, W / 2 - cx * w)), y = Math.min(0, Math.max(H - h, H / 2 - cy * h));
+  return { x, y, z, w, h };
+}
+const pending = [];
+function place(i, tl, op) {
+  const c = cam(i, tl), el = layers[i].el, s = CLIP.shots[i];
+  if (s.frames) {
+    const at = (s.offset || 0) + tl * (s.speed || 1);
+    let f = s.frames[0]; for (const x of s.frames) { if (x.t <= at) f = x; else break; }
+    const im = layers[i].im;
+    if (!im.src.endsWith(f.src)) { im.src = f.src; pending.push(im.decode().catch(() => {})); }
+  }
+  el.style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.z})`; el.style.opacity = op; el.style.zIndex = op < 1 ? 2 : 1;
+  return c;
+}
+window.frame = async (t) => { draw(t); await Promise.all(pending.splice(0)); };
+function draw(t) {
+  t = ((t % total) + total) % total;
+  let i = starts.findLastIndex((s) => s <= t); const tl = t - starts[i], s = CLIP.shots[i];
+  layers.forEach((L) => { L.el.style.opacity = 0; });
+  const c = place(i, tl, 1);
+  const n = (i + 1) % layers.length, fo = (tl - (s.dur - FADE)) / FADE;
+  if (fo > 0) place(n, 0, ease(fo));
+  // cursor + click ring (image fractions, mapped through the camera)
+  const cur = document.getElementById('cur'), ring = document.getElementById('ring');
+  cur.style.opacity = 0; ring.style.opacity = 0;
+  const m = s.cursor; if (!m) return;
+  const p = tl / s.dur, [a, b] = m.at, click = m.click ?? b;
+  const vis = p >= a - .06 && p <= Math.min(1, click + .22) ? Math.min(1, (p - (a - .06)) / .06, (click + .22 - p) / .06) : 0;
+  const k = ease((p - a) / (b - a));
+  const fx = lerp(m.from[0], m.to[0], k), fy = lerp(m.from[1], m.to[1], k);
+  const px = c.x + fx * c.w, py = c.y + fy * c.h;
+  const sinceClick = (p - click) * s.dur;
+  const press = sinceClick >= 0 && sinceClick < .18 ? .82 : 1;
+  cur.style.opacity = Math.max(0, vis) * (fo > 0 ? 1 - ease(fo) : 1);
+  cur.style.transform = `translate(${px - 3}px, ${py - 3}px) scale(${press})`;
+  if (sinceClick >= 0 && sinceClick < .55) {
+    const r = sinceClick / .55; ring.style.opacity = 1 - r; ring.style.transform = `translate(${px}px, ${py}px) scale(${.35 + r * .9})`;
+  }
+}
+</script>

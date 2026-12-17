@@ -3,13 +3,26 @@ import SwiftUI
 // MARK: - Short session names
 
 enum SessionName {
+    /// History lines only ("Claude: Fix · Export button"); a session's own name has no verb, its step says it.
     static let verbs: [String: String] = ["fix": "Fix", "release": "Ship", "plan": "Plan", "build": "Build", "check": "Check",
-                                          "look": "Look", "resume": "Resume", "ship": "Release", "consolidate": "Tidy", "choose": "Decide",
-                                          "intake": "New"]
+                                          "look": "Look", "resume": "Resume", "ship": "Release", "consolidate": "Tidy", "choose": "Decide"]
+
+    /// A saved name as it is, without the verb older versions put in front ("New · Order export" → "Order export").
+    /// Only a whole sentence is shortened: a good name used to be cut again at every restart.
+    static func kept(_ saved: String) -> String {
+        let p = saved.components(separatedBy: " · ")
+        let t = p.count > 1 && (p[0] == "New" || verbs.values.contains(p[0])) ? p.dropFirst().joined(separator: " · ") : saved
+        return t.count <= 40 ? t : short(t, intent: nil)
+    }
+    /// A board title without what kind of item it is ("Chapter: Exports" → "Exports").
+    static func subject(_ title: String) -> String {
+        for p in ["Request: ", "Chapter: ", "Requirements: ", "Consolidate: ", "Release setup: ", "Steerify: "] where title.hasPrefix(p) { return String(title.dropFirst(p.count)) }
+        return title
+    }
     private static let filler: Set<String> = ["the", "a", "an", "of", "on", "in", "for", "with", "and", "to", "from", "steerify", "chapter",
                                                "requirements", "release", "consolidate", "is", "are", "by", "at", "+"]
 
-    /// "Multi-shot on prod: 5 bugs found while making the tutorial" + fix → "Fix · Multi-shot bugs"
+    /// "Multi-shot on prod: 5 bugs found while making the tutorial" → "Multi-shot bugs" (+ fix → "Fix · Multi-shot bugs")
     static func short(_ title: String, intent: String?) -> String {
         var t = title
         // A request: its words are the subject ("Request: In steerify I clicked…" used to give "Request Read").
@@ -17,7 +30,9 @@ enum SessionName {
             let subject = requestWords(String(t.dropFirst(9)))
             return intent.flatMap { verbs[$0] }.map { "\($0) · \(subject)" } ?? subject
         }
+        if t.hasPrefix("Release: "), intent == nil { return String(t.dropFirst(9)) + " Release" }
         for p in ["Chapter: ", "Requirements: ", "Consolidate: ", "Release: ", "Release setup: ", "Steerify: "] where t.hasPrefix(p) { t = String(t.dropFirst(p.count)) }
+        if intent == nil, let h = SessionNamer.heading(t) { return h }
         t = t.replacingOccurrences(of: "\\(.*?\\)", with: "", options: .regularExpression)
         // Before the colon is usually the subject; keep one telling word after it.
         let parts = t.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
@@ -28,13 +43,16 @@ enum SessionName {
             if !raw.isEmpty && cut.contains(w.lowercased()) { break }
             raw.append(w)
         }
-        var words = raw.filter { !filler.contains($0.lowercased()) }
+        var words = raw.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ",;.!?")) }.filter { !filler.contains($0.lowercased()) && $0.contains { $0.isLetter || $0.isNumber } }
         if parts.count > 1, words.count < 3,
-           let extra = parts[1].split(separator: " ").map(String.init).first(where: { $0.count > 3 && !filler.contains($0.lowercased()) }) {
+           let extra = parts[1].split(separator: " ").map({ $0.trimmingCharacters(in: CharacterSet(charactersIn: ",;.!?")) }).first(where: { $0.count > 3 && !filler.contains($0.lowercased()) }) {
             words.append(extra)
         }
         var subject = ""
-        for w in words where (subject + " " + w).count <= 20 { subject += subject.isEmpty ? w : " " + w }
+        for w in words {     // stop at the first word that does not fit: skipping it made nonsense ("Invoice only")
+            if !subject.isEmpty, (subject + " " + w).count > SessionNamer.maxLength { break }
+            subject += subject.isEmpty ? w : " " + w
+        }
         if subject.isEmpty { subject = String(t.prefix(18)) }
         guard let i = intent, let v = verbs[i] else { return subject }
         return "\(v) · \(subject)"
@@ -46,7 +64,8 @@ enum SessionName {
                                  "please", "the", "a", "an", "just", "so", "think", "maybe", "also", "when", "if", "clicked", "click",
                                  "got", "get", "see", "saw", "there", "is", "are", "this", "that", "my", "let", "me", "make", "need", "and",
                                  "i'd", "i’d", "we'd", "we’d", "let's", "let’s", "i'm", "i’m", "have", "has", "had", "of", "for", "with"]
-        let first = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        let said = SessionNamer.clean(text)      // without links
+        let first = (said.isEmpty ? text : said).split(whereSeparator: \.isNewline).first.map(String.init) ?? text
         var words = first.replacingOccurrences(of: "[\u{2460}-\u{2473}\t]", with: " ", options: .regularExpression)
             .split(separator: " ").map { $0.trimmingCharacters(in: .punctuationCharacters) }.filter { !$0.isEmpty }
         while let w = words.first, lead.contains(w.lowercased()), words.count > 2 { words.removeFirst() }
@@ -61,20 +80,6 @@ enum SessionName {
         subject = tail.joined(separator: " ")
         if subject.isEmpty { subject = String(first.prefix(22)) }
         return subject.prefix(1).uppercased() + subject.dropFirst()
-    }
-
-    /// 2–4 words naming a request (Apple Intelligence). nil when it is off: the caller keeps the words.
-    static func requestSubject(_ text: String) async -> String? {
-        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard clean.count >= 12 else { return nil }
-        let rules = "You name requests for a project board. Answer only with a title of 2 to 4 words saying what the request is about "
-            + "(the thing to change), like \"Tasks tab session label\" or \"Export orders to CSV\". No quotes, no period, "
-            + "never the words Request, Issue or Steerify."
-        guard let a = await LocalAI.ask(key: "rname|" + LocalAI.hash(clean), instructions: rules, prompt: String(clean.prefix(1500))) else { return nil }
-        let t = (a.split(whereSeparator: \.isNewline).first.map(String.init) ?? "")
-            .trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”‘’.*#").union(.whitespaces))
-        guard (1...6).contains(t.split(separator: " ").count), t.count <= 40 else { return nil }
-        return t
     }
 }
 
@@ -130,6 +135,7 @@ struct SessionChip2: View {
     var body: some View {
         let outlook = model.outlook(session)
         let turn = wrapped || compact ? nil : model.yourTurn(session)
+        let step = wrapped ? nil : model.step(session)
         let tone = (turn ?? (compact && !wrapped ? model.yourTurn(session) : nil)) != nil || (compact && model.handedOff(session)) ? Brand.violet : session.moodColor
         HStack(spacing: 8) {
             ZStack(alignment: .bottomTrailing) {
@@ -148,27 +154,25 @@ struct SessionChip2: View {
                     } else {
                         HStack(spacing: 4) {
                             if session.pinned { PinMark() }
-                            Text(splitTitle.1).font(.system(size: S(11), weight: selected ? .semibold : .regular))
+                            Text(session.title).font(.system(size: S(11), weight: selected ? .semibold : .regular))
                                 .foregroundStyle(selected ? Color.white : Brand.ink.opacity(wrapped ? 0.45 : 0.75))
                                 .lineLimit(1).truncationMode(.tail)
                         }
                     }
                 } else if vertical {
-                    // Column mode: verb + stage tag on their own small row, so the name keeps the full width.
-                    let (verb, name) = splitTitle
-                    // The verb already says the stage ("Release" + RELEASE): one label, not two.
-                    let tag = wrapped || stage.map({ $0.short == verb?.uppercased() }) == true ? nil : stage
-                    if verb != nil || tag != nil || session.pinned {
+                    // Column mode: the step on its own small row, so the name keeps the full width.
+                    let tag = wrapped || step != nil ? nil : stage
+                    if step != nil || tag != nil || session.pinned {
                         HStack(spacing: 5) {
                             if session.pinned { PinMark() }
-                            if let verb { Text(verb.uppercased()).font(Brand.label(8)).tracking(0.6).foregroundStyle(Brand.mute).lineLimit(1).fixedSize() }
+                            if let step { StepWord(step: step); StepStrip(step: step, mini: true) }
                             if let tag { StageTag(tab: tag) }
                         }
                     }
                     if renaming {
                         SessionRenameField(session: session, editing: $renaming)
                     } else {
-                        Text(name).font(.system(size: S(12), weight: selected ? .semibold : .regular))
+                        Text(session.title).font(.system(size: S(12), weight: selected ? .semibold : .regular))
                             .foregroundStyle(selected ? Color.white : Brand.ink.opacity(wrapped ? 0.45 : 0.85))
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                             .strikethrough(wrapped && !selected, color: Brand.mute.opacity(0.6))
@@ -183,7 +187,7 @@ struct SessionChip2: View {
                                 .foregroundStyle(selected ? Color.white : Brand.ink.opacity(wrapped ? 0.45 : 0.85)).lineLimit(1)
                                 .strikethrough(wrapped && !selected, color: Brand.mute.opacity(0.6))
                         }
-                        if let stage, !wrapped { StageTag(tab: stage) }
+                        if let step { StepWord(step: step) } else if let stage, !wrapped { StageTag(tab: stage) }
                     }
                 }
                 if vertical, let turn {
@@ -211,6 +215,7 @@ struct SessionChip2: View {
                 ProcessFlag(session: session)
                 PingFlag(session: session, vertical: vertical)
             }
+            .layoutPriority(vertical ? 1 : 0)     // the name gets the width before the spacer: a short one stays on one line
             if vertical { Spacer(minLength: 4) }
             if !vertical, let turn { turnButton(turn) }
             if !vertical, session.stuck != nil, session.status == .starting, session.running { restartButton }
@@ -289,13 +294,6 @@ struct SessionChip2: View {
         let id = String(turn.ref.dropFirst("release:".count))
         guard let s = model.board(for: p).ships.first(where: { $0.id == id }) else { return nil }
         return model.shipLabel(s, in: p)
-    }
-
-    /// "Tidy · Project ops" → ("Tidy", "Project ops"); a title without a known verb stays whole.
-    private var splitTitle: (String?, String) {
-        let parts = session.title.components(separatedBy: " · ")
-        if parts.count > 1, SessionName.verbs.values.contains(parts[0]) { return (parts[0], parts.dropFirst().joined(separator: " · ")) }
-        return (nil, session.title)
     }
 
     /// Where the session works: its repo. A task works across the project (not one repo), so it names the project.

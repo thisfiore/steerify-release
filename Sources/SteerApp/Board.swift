@@ -620,6 +620,7 @@ final class BoardStore: ObservableObject {
         default:
             // Only when the delivery says so: a guessed stage / prod item may already be out there (status not kept up).
             if s.waitsForRelease { return .afterRelease }
+            if prodChecked(s) { return .ok }     // "Looks right closes it", with or without the card's OK
             return previousVerdict(s) != nil ? .retest : .toTest
         }
     }

@@ -176,8 +176,8 @@ struct ReleaseScreen: View {
                 }
             }
             .padding(.horizontal, 12).padding(.top, setup ? 14 : 12).padding(.bottom, 12)
+            .toastRoom()
         }
-        .toastRoom()
         }
         .task(id: project.release) { await loadGit(); await model.checkLive(project) }
         // A deploy finished, a live check found a new version, items turned live: show it now.

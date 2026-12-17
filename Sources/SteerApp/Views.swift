@@ -50,6 +50,9 @@ struct ContentView: View {
                 } welcome: {
                     // A project started from a recipe opens on its checklist instead (Recipes.swift).
                     if let r = Recipe.of(p) { RecipeModal(board: b, recipe: r).id(p.id) } else { SetupModal(board: b).id(p.id) }
+                } first: {
+                    // Right after Set up (choice setup-20s A): what Claude understood + Fix a bug · New feature · Build my roadmap.
+                    SetupFirst(board: b).id(p.id)
                 }
                 .navigationTitle("")
                 .overlay {

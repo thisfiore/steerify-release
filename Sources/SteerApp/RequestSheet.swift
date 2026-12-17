@@ -199,7 +199,9 @@ struct RequestSheet: View {
                 .frame(height: S(92))
                 .padding(6)
             if text.isEmpty {
-                Text("A fix, a tweak, a feature, a question… one line is enough.")
+                Text(kindSet == .fix ? "What is broken? Where, and what should happen… one line is enough."
+                     : kindSet == .feature ? "What should it do, and for whom… one line is enough."
+                     : "A fix, a tweak, a feature, a question… one line is enough.")
                     .font(.system(size: S(14))).foregroundStyle(Brand.mute).padding(.horizontal, 11).padding(.vertical, 6).allowsHitTesting(false)
             }
         }
@@ -299,7 +301,7 @@ struct RequestSheet: View {
             }
             if !empty {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(kindSet == nil ? triage.kindWhy : "You changed it to \(kind.label.lowercased())")
+                    Text(kindSet == nil ? triage.kindWhy : "Filed as \(kind.label.lowercased()) (you picked it)")
                     Text(chapterSet == nil ? (triage.chapter.map { "About “\($0)” · " } ?? "") + triage.chapterWhy
                                            : chapter.map { "About “\($0)” · you picked it" } ?? "No chapter · Claude will place it")
                 }
@@ -481,7 +483,8 @@ struct RequestSheet: View {
         context = nil; contextTitle = nil
         let f = model.focus.flatMap { $0.projectId == project.id ? $0.ref : nil }
         let s = model.current(of: project.id)?.item?.ref
-        if let ref = f ?? s, let it = ItemRef(ref: ref) {
+        // The setup session is never what a request is about (What first? → Fix a bug opens this sheet over it).
+        if let ref = f ?? s, let it = ItemRef(ref: ref), it.kind != "setup" {
             context = ref
             contextTitle = BoardFiles.resolve(it, in: project).title ?? ref
         }

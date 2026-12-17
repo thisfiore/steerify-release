@@ -49,6 +49,9 @@ enum SteerifyMCP {
     private static let str: [String: Any] = ["type": "string"]
 
     static let tools: [[String: Any]] = [
+        ["name": "set_project",
+         "description": "First setup (fast, ≤ 20 s): write what the project is in one call. {goal (one line: what it is and for whom), areas: [{key (short slug, e.g. web), name (e.g. Web app), repo (the repo folder name it lives in)}] (one per real part; [] for an empty folder)}. Replaces goal and areas in board.json; the app shows them at once on What first?.",
+         "inputSchema": schema(["goal": str, "areas": ["type": "array", "items": ["type": "object"]]], ["goal"])],
         ["name": "board_summary",
          "description": "What the Steerify board of this project says now: items to test, refines/brokens with notes, open choices, roadmap items in progress or waiting on the user. Read this before choosing what to do.",
          "inputSchema": schema([:])],
@@ -90,8 +93,11 @@ enum SteerifyMCP {
          "inputSchema": schema(["name": str, "area": str, "objective": str, "items": ["type": "array"],
                                 "requirements": ["type": "array", "items": ["type": "object"]], "request": str], ["name", "items"])],
         ["name": "update_request",
-         "description": "Record what a request became: {id, status (working | done | needs-you | discarded), became? [board refs: road:<slug>, track:<slug>, choice:<id>, test:<id>], note? (one line), kind? (fix | refine | feature | task | question: set it when the filed kind was wrong; Steerify learns from it), answer? (only for a request from the project's users, i.e. the brief says \"Filed from: the project's feedback form\": the reply to that person or agent, plain text, their language, 1–6 short lines, no internal detail, no file paths. It is a DRAFT: the user edits and sends it from Steerify, then it is emailed and shown on their follow page), public? (only for a bug from the project's users: its title on the public roadmap's Known issues, ≤ 10 words, product words only: no client, person, file or internal name; by default the fix's key result text is shown; \"\" = keep it off the public page)}. Keeps the request history in Steerify honest.",
-         "inputSchema": schema(["id": str, "status": str, "became": ["type": "array", "items": ["type": "string"]], "note": str, "kind": str, "answer": str, "public": str], ["id"])],
+         "description": "Record what a request became: {id, status (working | done | needs-you | discarded), became? [board refs: road:<slug>, track:<slug>, choice:<id>, test:<id>], note? (one line), kind? (fix | refine | feature | task | question: set it when the filed kind was wrong; Steerify learns from it), answer? (only for a request from the project's users, i.e. the brief says \"Filed from: the project's feedback form\": the reply to that person or agent, plain text, their language, 1–6 short lines, no internal detail, no file paths. It is a DRAFT: the user edits and sends it from Steerify, then it is emailed and shown on their follow page), public? (only for a bug from the project's users: its title on the public roadmap's Known issues, ≤ 10 words, product words only: no client, person, file or internal name; by default the fix's key result text is shown; \"\" = keep it off the public page), name? (only at intake, once: the session's name when the one it has does not say what it is about, e.g. after a vague \"fix this\" with a screenshot: 2–3 words, English, the thing not the sentence, ≤ 28 characters, never New / Fix / Update. A name the user typed stays)}. Keeps the request history in Steerify honest.",
+         "inputSchema": schema(["id": str, "status": str, "became": ["type": "array", "items": ["type": "string"]], "note": str, "kind": str, "answer": str, "public": str, "name": str], ["id"])],
+        ["name": "move_request",
+         "description": "Move a request to the paired project it is really about (e.g. a note on Steerify's own screens filed while another project was open): {id, project (its name or id, e.g. \"Steerify\"), note? (one line: why)}. The request and its screenshots land on that project's Ready → New requests, filed; here it is closed as moved. Build nothing for it in this session.",
+         "inputSchema": schema(["id": str, "project": str, "note": str], ["id", "project"])],
         ["name": "add_request",
          "description": "File a request on the board for the user to start later, e.g. what came out of a discussion: {text (what is asked, in the user's words), kind (fix | refine | feature | task | question), chapter? (exact name of the feature chapter it is about), area?, from? (the board ref it came from: task:<id>, test:<id>, choice:<id>, road:<slug>)}. It lands on Ready → New requests (filed, no session): the user starts or discards it. A fix / refine also gets its key result in \"Fixes & refinements\" now. Don't file what you are about to do yourself in this session.",
          "inputSchema": schema(["text": str, "kind": str, "chapter": str, "area": str, "from": str], ["text"])],
@@ -137,6 +143,28 @@ enum SteerifyMCP {
         }
         switch name {
         case "board_summary": return (summary(board), false)
+        case "set_project":
+            let goal = (a["goal"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !goal.isEmpty else { return ("goal is required (one line)", true) }
+            let path = (board as NSString).appendingPathComponent("board.json")
+            if !FileManager.default.fileExists(atPath: path) { try? Data("{}\n".utf8).write(to: URL(fileURLWithPath: path)) }
+            var areas: [String: Any] = [:]
+            for x in a["areas"] as? [[String: Any]] ?? [] {
+                let name = (x["name"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+                let key = BoardFiles.slug((x["key"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? name).lowercased()
+                guard !key.isEmpty, !name.isEmpty else { continue }
+                var v: [String: Any] = ["name": name]
+                if let r = x["repo"] as? String, !r.isEmpty { v["repo"] = r }
+                areas[key] = v
+            }
+            if a["areas"] != nil {
+                let r = JSONFile.edit(path, key: "areas", value: areas)
+                if r.1 { return r }
+            }
+            let r = JSONFile.edit(path, key: "goal", value: goal)
+            if r.1 { return r }
+            ui(["action": "refresh", "board": board])
+            return ("goal + \(areas.count) area\(areas.count == 1 ? "" : "s") saved. Setup is done: stop here with one short line.", false)
         case "get_item":
             guard let ref = a["ref"] as? String else { return ("ref is required", true) }
             return getItem(ref, board)
@@ -473,7 +501,19 @@ enum SteerifyMCP {
         case "update_request":
             guard let rawId = a["id"] as? String else { return ("id is required", true) }
             let id = rawId.hasPrefix("request:") ? String(rawId.dropFirst(8)) : rawId
+            // The session's name, given once by Claude, who has seen the screenshot (SessionNames.swift).
+            var name: String?, nameNote = ""
+            if let raw = (a["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+                guard let n = SessionNamer.tidy(raw, least: 1) else {
+                    return ("name \"\(raw)\" is not a name: 2–3 words for the thing, ≤ \(SessionNamer.maxLength) characters, no New / Fix / Update, no \"and\", no question. Nothing was saved.", true)
+                }
+                name = n
+            }
             let ok = RequestLog.edit(board, id: id) { r in
+                if let n = name {
+                    if r["nameBy"] as? String == "claude", let t = r["title"] as? String { name = nil; nameNote = " · it keeps the name you gave it, \"\(t)\"" }
+                    else { r["title"] = n; r["nameBy"] = "claude"; nameNote = " · named \"\(n)\"" }
+                }
                 if let st = a["status"] as? String { r["status"] = st }
                 if let bc = a["became"] as? [String] { r["became"] = Array(NSOrderedSet(array: (r["became"] as? [String] ?? []) + bc)) }
                 if let n = a["note"] as? String { r["note"] = n }
@@ -494,8 +534,10 @@ enum SteerifyMCP {
                 r["updated"] = RequestLog.now()
             }
             if !ok { return ("no request \(id)", true) }
-            ui(["action": "refresh", "board": board])
-            return ("request \(id) updated", false)
+            ui(["action": "refresh", "board": board].merging(name.map { ["request": id, "name": $0] } ?? [:]) { a, _ in a })
+            return ("request \(id) updated" + nameNote, false)
+        case "move_request":
+            return moveRequest(a, board: board)
         case "add_request":
             guard let text = (a["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return ("text is required", true) }
             let guess = RequestTriage.classify(text, chapters: [], context: nil, lessons: TriageLessons.load(board)).kind
@@ -598,6 +640,44 @@ enum SteerifyMCP {
     // MARK: Helpers
 
     /// add_mockup: mockups/<id>/mockup.json gets a new version (the screens must already be on disk).
+    /// A request filed in the wrong project (the one open when it was filed) goes to the project it is about:
+    /// record + screenshots + files copied to that board as a new filed request, closed here as moved (request r261211-154025).
+    static func moveRequest(_ a: [String: Any], board: String) -> (String, Bool) {
+        guard let rawId = a["id"] as? String,
+              let target = (a["project"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !target.isEmpty
+        else { return ("id and project are required", true) }
+        let id = rawId.hasPrefix("request:") ? String(rawId.dropFirst(8)) : rawId
+        let projects = ProjectStore.load()
+        let here = (board as NSString).standardizingPath
+        let t = target.lowercased()
+        guard let dest = projects.first(where: { $0.id.lowercased() == t || $0.name.lowercased() == t }) else {
+            return ("no paired project \"\(target)\"; paired: " + projects.map(\.name).joined(separator: ", "), true)
+        }
+        if (dest.boardDir as NSString).standardizingPath == here { return ("the request is already in \(dest.name)", true) }
+        guard var r = RequestLog.raw(board).first(where: { $0["id"] as? String == id }) else { return ("no request \(id)", true) }
+        if RequestLog.raw(dest.boardDir).contains(where: { $0["id"] as? String == id }) { return ("\(dest.name) already has request \(id)", true) }
+        let fm = FileManager.default
+        for rel in (r["imgs"] as? [String] ?? []) + (r["files"] as? [String] ?? []) {
+            let from = (board as NSString).appendingPathComponent(rel), to = (dest.boardDir as NSString).appendingPathComponent(rel)
+            guard fm.fileExists(atPath: from), !fm.fileExists(atPath: to) else { continue }
+            try? fm.createDirectory(atPath: (to as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try? fm.copyItem(atPath: from, toPath: to)
+        }
+        let source = projects.first { ($0.boardDir as NSString).standardizingPath == here }?.name ?? "another project"
+        // Fresh in the new project: its chapters, its triage, its session. The kind and the words stay.
+        for k in ["became", "chapter", "note", "area", "effort", "kindBy"] { r.removeValue(forKey: k) }
+        r["status"] = "filed"; r["became"] = [String](); r["movedFrom"] = source; r["updated"] = RequestLog.now()
+        let moved = r
+        guard RequestLog.edit(dest.boardDir, id: id, create: true, { $0 = moved }) else { return ("could not write \(dest.name)'s requests.json", true) }
+        let why = (a["note"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        RequestLog.edit(board, id: id) { x in
+            x["status"] = "discarded"; x["movedTo"] = dest.name; x["updated"] = RequestLog.now()
+            x["note"] = "Moved to \(dest.name)" + (why.map { ": " + $0 } ?? "")
+        }
+        ui(["action": "refresh", "board": board]); ui(["action": "refresh", "board": dest.boardDir])
+        return ("moved request:\(id) to \(dest.name): it waits there on Ready → New requests. Closed here; build nothing for it in this session.", false)
+    }
+
     static func addMockup(_ a: [String: Any], board: String) -> (String, Bool) {
         guard let id = a["id"] as? String, !id.isEmpty, id == BoardFiles.slug(id) else { return ("id is required, as a slug (lowercase, dashes)", true) }
         guard let title = a["title"] as? String, !title.isEmpty, let chapter = a["chapter"] as? String, !chapter.isEmpty else { return ("title and chapter are required", true) }

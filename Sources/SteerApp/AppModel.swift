@@ -105,6 +105,7 @@ final class AppModel: ObservableObject {
         if let p {
             reloadManifest(p.id)
             board_(p).reload()
+            if let id = info["request"] as? String, let n = info["name"] as? String { applyRequestName(n, request: id, in: p) }
             if let ref, info["action"] as? String == "focus" { revealFromClaude(projectId: p.id, ref: ref) }   // never another project
         }
         if let m = info["message"] as? String { showToast(m, projectId: p?.id, ref: ref) }
@@ -357,7 +358,8 @@ final class AppModel: ObservableObject {
     /// Start (or focus) a Claude session for a board item, already briefed: "/steerify <intent> <item>".
     @discardableResult
     func start(projectId: String, item ref: ItemRef, intent: Intent, dry: Bool = false,
-               extraBrief: String? = nil, also: [String] = [], focus: Bool = true, fresh: Bool = false) -> TerminalSession? {
+               extraBrief: String? = nil, also: [String] = [], focus: Bool = true, fresh: Bool = false,
+               effort: Effort? = nil, allow: [String] = []) -> TerminalSession? {
         guard let p = projects.first(where: { $0.id == projectId }) else { return nil }
         if focus { selectedProjectId = p.id }   // false: the session starts in the background (a request filed for another project)
         if !fresh, let existing = sessions.first(where: { $0.projectId == p.id && $0.covers(ref.ref) && $0.running }) {
@@ -367,7 +369,7 @@ final class AppModel: ObservableObject {
                 // Resume on an idle session: say something, never just show it (request r261121-122352).
                 // Working: it is already on it. Needs you: typing would answer its prompt, so leave it.
                 let r = BoardFiles.resolve(ref, in: p).ref
-                existing.submit("/steerify \(intent.rawValue) \(r) — " + (notesHint(r, in: p).map { $0 + " " } ?? "") + resumeNudge(claudeId: existing.claudeId, ref: r, in: p))
+                existing.submit("/steerify \(intent.rawValue) \(r) — " + (notesHint(r, in: p).map { $0 + " " } ?? "") + (shipHint(r, intent: intent, in: p).map { $0 + " " } ?? "") + resumeNudge(claudeId: existing.claudeId, ref: r, in: p))
             }
             existing.alsoRefs += also.filter { !existing.covers($0) }
             return existing
@@ -375,6 +377,7 @@ final class AppModel: ObservableObject {
         let item = BoardFiles.resolve(ref, in: p)
         // Notes you left on a To test item travel with the very first line, whatever the verdict (request r261122-095541).
         let prompt = "/steerify \(intent.rawValue) \(item.ref)" + (notesHint(item.ref, in: p).map { " — " + $0 } ?? "")
+            + (shipHint(item.ref, intent: intent, in: p).map { " — " + $0 } ?? "")
         // Same feature (design → dev → test → release) already open → continue in that conversation (SessionFlow.swift).
         if !fresh, let live = liveThreadSession(projectId: p.id, ref: item.ref) {
             selectedSession[p.id] = live.id
@@ -399,7 +402,7 @@ final class AppModel: ObservableObject {
             if let extraBrief, prevThread != nil { cmd[2] = prompt + " — " + extraBrief.replacingOccurrences(of: "\n", with: " ") }
             else if extraBrief == nil { cmd[2] = prompt + " — " + resumeNudge(claudeId: prev.claudeSession, ref: item.ref, in: p) }
             let s = TerminalSession(project: p, repo: repo, kind: .claude, item: item, command: cmd, dry: dry, claudeId: prev.claudeSession)
-            s.title = SessionName.short(item.title ?? item.ref, intent: intent.rawValue)
+            s.title = quickName(item, in: p)
             // A conversation resumes only in the folder it was started in (its feature worktree, if any).
             if let d = prev.dir, FileManager.default.fileExists(atPath: d) { s.workdir = d }
             s.extraEnv = ["STEERIFY_FLOW": WorkFlow.of(p).rawValue, "STEERIFY_REPO_MAIN": repo.path]
@@ -436,9 +439,10 @@ final class AppModel: ObservableObject {
             SessionLinks.append(SessionLink(item: item.ref, claudeSession: id, intent: intent.rawValue, repo: repo.name,
                                             title: title, started: BoardStore.now(), dir: workdir), in: p.boardDir)
         }
-        let short = SessionName.short(title, intent: intent.rawValue)
+        let short = quickName(item, in: p)
         let s = TerminalSession(project: p, repo: repo, kind: .claude, item: item,
-                                command: ["--session-id", id, "--name", short,
+                                command: (effort.map { ["--effort", $0.rawValue] } ?? []) + (allow.isEmpty ? [] : ["--allowedTools", allow.joined(separator: ",")])
+                                    + ["--session-id", id, "--name", short,
                                           "--append-system-prompt", brief, prompt], dry: dry, claudeId: id)
         s.title = short
         s.workdir = workdir
@@ -460,7 +464,7 @@ final class AppModel: ObservableObject {
         let go = "/steerify \(link.intent) \(link.item) — " + resumeNudge(claudeId: link.claudeSession, ref: link.item, in: p)
         let s = TerminalSession(project: p, repo: repo, kind: .claude, item: item, command: ["--resume", link.claudeSession, go], claudeId: link.claudeSession)
         if let d = link.dir, FileManager.default.fileExists(atPath: d) { s.workdir = d }
-        s.title = SessionName.short(link.title ?? link.item, intent: link.intent)
+        s.title = quickName(item, in: p)
         open(s)
     }
 
@@ -500,6 +504,14 @@ final class AppModel: ObservableObject {
         sessions.append(s)
         selectedSession[s.projectId] = s.id
         persistSessions()
+        // Its better name, about a second later (dry test sessions keep the words, so pictures stay the same).
+        if s.item != nil, !s.dry || CommandLine.arguments.contains("--name-sessions") {
+            Task { @MainActor in
+                let before = s.autoTitle
+                await nameSession(s)
+                if s.autoTitle != before { persistSessions(); publishStatus() }
+            }
+        }
         return s
     }
 
@@ -565,10 +577,10 @@ final class AppModel: ObservableObject {
             if saved.kind == "claude" {
                 guard let cid = saved.claudeId, SessionLinks.resumable(cid) else { continue }   // never got a message: nothing to resume
                 // Stopped mid-work? Read before resuming: `claude --resume` appends to the transcript (Interrupted.swift).
-                if let hit = interruptedCheck(saved, project: p, title: saved.title.map { SessionName.short($0, intent: nil) } ?? repo.name) { interrupted.append(hit) }
+                if let hit = interruptedCheck(saved, project: p, title: saved.title.map(SessionName.kept) ?? repo.name) { interrupted.append(hit) }
                 s = TerminalSession(project: p, repo: repo, kind: .claude, item: item, command: ["--resume", cid], claudeId: cid)
                 if let d = saved.dir, FileManager.default.fileExists(atPath: d) { s.workdir = d }
-                s.title = saved.title.map { $0.contains(" · ") && $0.count <= 28 ? $0 : SessionName.short($0, intent: nil) } ?? "Guided · \(repo.name)"
+                s.title = saved.title.map(SessionName.kept) ?? "Guided · \(repo.name)"
             } else {
                 s = TerminalSession(project: p, repo: repo, kind: .shell, item: item)
             }
@@ -578,6 +590,7 @@ final class AppModel: ObservableObject {
             if saved.selected { selectedSession[p.id] = s.id }
         }
         persistSessions()
+        renameOpenSessionsOnce()
     }
 
     // MARK: New build → offer a restart (never automatic: Claude may be mid-task)

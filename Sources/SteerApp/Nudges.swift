@@ -89,7 +89,14 @@ extension AppModel {
 
     /// The live session that should hear about an answer: the item's own, else (requirements) its chapter's.
     func liveSession(for ref: String, in p: Project) -> TerminalSession? {
-        sessions.first { $0.projectId == p.id && $0.covers(ref) && $0.running } ?? originSession(for: ref, in: p)
+        coveringSession(for: ref, in: p) ?? originSession(for: ref, in: p)
+    }
+
+    /// The live session started on the item; for a To test card also the one that built it from its request or key result
+    /// (it never had the test's own ref, so your OK stayed in READY and it never heard it: request r261217-122334).
+    func coveringSession(for ref: String, in p: Project) -> TerminalSession? {
+        sessions.first { $0.projectId == p.id && $0.covers(ref) && $0.running }
+            ?? (ref.hasPrefix("test:") ? liveThreadSession(projectId: p.id, ref: ref) : nil)
     }
 
     /// The live session that asked a choice (its `from`: the request / item it was started from), so your pick goes
@@ -121,7 +128,7 @@ extension AppModel {
 
     /// Run on every board change, every session state change and once a minute.
     func evaluateNudges() {
-        let testCopy = CommandLine.arguments.contains("--background") && !CommandLine.arguments.contains("--origin-ping-demo")
+        let testCopy = CommandLine.arguments.contains("--background") && !CommandLine.arguments.contains("--origin-ping-demo") && !CommandLine.arguments.contains("--ship-ok-demo")
         let iso = Self.iso
         var list: [Nudge] = []
         var done = handled
@@ -132,7 +139,7 @@ extension AppModel {
         for p in projects {
             for a in answers(p) where a.at > base && a.at > (done[p.id + "|" + a.ref] ?? "") {
                 let key = p.id + "|" + a.ref
-                let direct = sessions.first { $0.projectId == p.id && $0.covers(a.ref) && $0.running }
+                let direct = coveringSession(for: a.ref, in: p)
                 if direct == nil, let o = originSession(for: a.ref, in: p) {
                     let open = openSiblings(of: a.ref, in: p).count
                     if open > 0 {
@@ -208,7 +215,7 @@ extension AppModel {
                     + ". Read my answers (get_item) and go on: goal, areas, then draft the first chapter."
             } else {
                 line = "/steerify \(first.intent.rawValue) \(first.ref)" + (rest.isEmpty ? "" : " (also: " + rest.joined(separator: ", ") + ")")
-                    + { let h = items.compactMap { notesHint($0.ref, in: p) }; return h.isEmpty ? "" : " — " + h.joined(separator: " ") }()
+                    + { let h = items.compactMap { notesHint($0.ref, in: p) } + items.compactMap { shipHint($0.ref, intent: $0.intent, in: p) }; return h.isEmpty ? "" : " — " + h.joined(separator: " ") }()
             }
             NSLog("steerify ping → \(s.title): \(line)")
             s.submit(line)
@@ -403,7 +410,7 @@ extension AppModel {
             brief += "\n\nThey all come from one request of the user (\(g.key)): \"\(q.text)\". Keep the work connected to it; finish with update_request."
         }
         if let s = start(projectId: p.id, item: anchor, intent: .build, extraBrief: brief, also: g.nudges.map(\.ref) + (g.key.hasPrefix("request:") ? [g.key] : [])) {
-            s.title = SessionName.short(g.title, intent: "build")
+            s.title = SessionName.short(g.title, intent: nil)
         }
         g.nudges.forEach(markHandled)
     }
@@ -561,8 +568,8 @@ struct ReadyScreen: View {
                 }
             }
             .padding(12)
+            .toastRoom()
         }
-        .toastRoom()
     }
 
     private func card(_ g: NudgeGroup) -> some View {

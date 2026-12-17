@@ -55,5 +55,15 @@ ok "same link"                  "$(echo $OUT | sed -n 's/.*link \(http[^ ]*\).*/
 ok "link now on v2"             "$(node -e 'console.log(require(process.argv[1])["test:due"].version)' $B/reviews.json)" "2"
 ok "page says earlier version"  "$(curl -s -H "cookie: $(node -e 'const r=require(process.argv[1]).reviews;const x=Object.values(r)[0];console.log("rv_"+x._id+"="+x.answers[0].id)' $T/rv.json)" $URL | grep -c 'earlier version')" "1"
 
+echo "4 · it fails: the message says why (request r261210-154711)"
+mkdir -p $T/old && git archive 80336613^ relay | tar -x -C $T/old && ln -s $ROOT/relay/node_modules $T/old/relay/node_modules
+(cd $T/old/relay && PUBLIC_URL=http://127.0.0.1:$((PORT+1)) REVIEW_FILE=$T/rv-old.json PORT=$((PORT+1)) node server.mjs >$T/relay-old.log 2>&1) & OLD=$!
+for i in {1..30}; do curl -s 127.0.0.1:$((PORT+1)) >/dev/null && break; sleep 0.2; done
+old() { STEERIFY_WORKSPACES=$T/ws.json STEERIFY_PREFS_SUITE=$SUITE STEERIFY_RELAY_URL=$1 perl -e 'alarm 60; exec @ARGV' "$BIN" --background --project sharetest --share-test due --share-review-secs 0 2>&1 | grep '^\[share-test\] failed'; }
+ok "relay from before shared tests" "$(old http://127.0.0.1:$((PORT+1)))" "*failed: the relay is out of date ?it does not know shared tests yet?"
+kill $OLD 2>/dev/null
+ok "no relay at all"                "$(old http://127.0.0.1:$((PORT+2)))" "*failed: the relay did not answer*"
+ok "the link stays as it was"       "$(node -e 'console.log(require(process.argv[1])["test:due"].url)' $B/reviews.json)" "$URL"
+
 echo "$PASS passed, $FAIL failed"
 [ $FAIL = 0 ]

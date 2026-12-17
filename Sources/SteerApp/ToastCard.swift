@@ -7,8 +7,10 @@ import SwiftUI
 
 extension View {
     /// Room under a page's last card so a toast (bottom left, ~2 lines tall) never covers its buttons: you can always
-    /// scroll the last CTA above it (request r261210-111954). Only on the board pages' main vertical scroll.
-    func toastRoom() -> some View { contentMargins(.bottom, S(96) + Brand.canvasGap + 16, for: .scrollContent) }
+    /// scroll the last CTA above it (request r261210-111954). On the content inside a board page's main vertical scroll.
+    /// Plain padding, not `contentMargins`: on macOS the margin band swallowed clicks on the cards scrolled under it
+    /// (OK / Refine / Broken / Discuss dead until you reached the bottom, request r261210-175601).
+    func toastRoom() -> some View { padding(.bottom, S(96) + Brand.canvasGap + 16) }
 }
 
 struct ToastLook: Equatable {

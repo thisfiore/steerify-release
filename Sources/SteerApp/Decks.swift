@@ -44,7 +44,7 @@ extension AppModel {
 //
 // One option at a time fills the window with its visual (a UI mockup, a logic scheme or a picture); the side column
 // keeps the question, the options with pros and cons, Pick and the note. Topics and their progress stay on top.
-// 1–4 show an option, ↩ picks it, ← → change page; after the last page comes Review, where one Send hands Claude
+// ↑ ↓ (or 1–4) show an option, ↩ picks it, B blends it into the pick, ← → change page; after the last page comes Review, where one Send hands Claude
 // the whole set.
 
 struct DeckOpen: Identifiable {
@@ -57,6 +57,12 @@ struct DeckOpen: Identifiable {
 }
 
 extension BoardStore {
+    /// The options blended into a page's pick, in page order (never the pick itself, nothing before a pick).
+    func deckMix(_ d: BoardDecision) -> [BoardOption] {
+        guard isDecided(d), let p = verdict(d.id).pickString else { return [] }
+        let ids = mix(d)
+        return d.options.filter { $0.id != p && ids.contains($0.id) }
+    }
     func deckPicked(_ d: BoardDeck) -> Int { pages(of: d).filter { isDecided($0) }.count }
     /// Where to reopen a deck: its first page without a pick, else Review.
     func deckResume(_ d: BoardDeck) -> DeckOpen {
@@ -116,6 +122,13 @@ struct DeckViewer: View {
         }
         .onKeyPress(.leftArrow) { if noteFocused || spotFocused { return .ignored }; step(-1); return .handled }
         .onKeyPress(.rightArrow) { if noteFocused || spotFocused { return .ignored }; step(1); return .handled }
+        .onKeyPress(.upArrow) { showOption(-1) }
+        .onKeyPress(.downArrow) { showOption(1) }
+        .onKeyPress(characters: CharacterSet(charactersIn: "bB"), phases: .down) { _ in
+            if noteFocused || spotFocused || open.review { return .ignored }
+            guard let d = page, let o = shown(d), canBlend(d, o) else { return .ignored }
+            toggleBlend(d, o); return .handled
+        }
         .onKeyPress(.return) {
             if noteFocused || spotFocused || open.review { return .ignored }
             if let d = page, let o = shown(d) { choose(d, o) }
@@ -183,7 +196,7 @@ struct DeckViewer: View {
                     if let p = o.proto {
                         ChoiceLiveWeb(dir: board.project.boardDir, url: p + (p.contains("?") ? "&" : "?") + "bare", onNote: ask).id(p)
                     } else if let s = o.shot {
-                        BoardImage(dir: board.project.boardDir, path: s, height: g.size.height, fit: true)
+                        BoardImage(dir: board.project.boardDir, path: s, height: g.size.height, fit: true, still: true)
                         // ⌘-click on the picture pins a note there (the picture has nothing else to click).
                         Color.clear.contentShape(Rectangle())
                             .frame(width: area.width, height: area.height).offset(x: area.minX, y: area.minY)
@@ -207,7 +220,8 @@ struct DeckViewer: View {
     private func side(_ deck: BoardDeck, _ d: BoardDecision) -> some View {
         let topic = deck.topics.first { $0.pages.contains(d.id) }
         let n = (topic?.pages.firstIndex(of: d.id) ?? 0) + 1, of = topic?.pages.count ?? 1
-        let o = shown(d)
+        let o = shown(d), mix = board.deckMix(d)
+        let blend = mix.map { " + " + DecisionCard.letter($0, in: d) }.joined()
         return VStack(alignment: .leading, spacing: 10) {
             Text("\(d.topic.uppercased()) · CHOICE \(n) OF \(of)").font(Brand.label(10)).tracking(1).foregroundStyle(Brand.amber)
             Text(d.title).font(.system(size: S(19), weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
@@ -215,15 +229,18 @@ struct DeckViewer: View {
                 Text(BoardText.plain(d.why)).font(.system(size: S(12.5))).foregroundStyle(Brand.mute).lineLimit(4).fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 7) {
-                ForEach(d.options) { x in DeckOptionRow(d: d, o: x, viewing: x.id == o?.id, picked: pick(d) == x.id) { open.option = x.id } }
+                ForEach(d.options) { x in
+                    DeckOptionRow(d: d, o: x, viewing: x.id == o?.id, picked: pick(d) == x.id, blended: mix.contains(x),
+                                  blend: canBlend(d, x) ? { toggleBlend(d, x) } : nil) { open.option = x.id; noteFocused = false; focused = true }
+                }
             }
             .padding(.top, 2)
             if let o {
                 let mine = pick(d) == o.id
-                PixelCTA(title: mine ? "Your pick: \(DecisionCard.letter(o, in: d))" : "Pick \(DecisionCard.letter(o, in: d))",
+                PixelCTA(title: mine ? "Your pick: \(DecisionCard.letter(o, in: d))\(blend)" : "Pick \(DecisionCard.letter(o, in: d))",
                          icon: mine ? "check" : "choice", shortcut: mine ? nil : "↩", fullWidth: true, selected: mine) { choose(d, o) }
             }
-            TextField("Note or mix (optional)", text: $note, axis: .vertical)
+            TextField(mix.isEmpty ? "Note (optional)" : "What to take from \(mix.map { DecisionCard.letter($0, in: d) }.joined(separator: " and "))?", text: $note, axis: .vertical)
                 .textFieldStyle(.plain).font(.system(size: S(12.5))).lineLimit(1...4)
                 .padding(8).background(RoundedRectangle(cornerRadius: 8).fill(Brand.panel2))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.line2))
@@ -388,6 +405,12 @@ struct DeckViewer: View {
                         DeckLetter(text: DecisionCard.letter(o, in: d), filled: true, small: true)
                         Text(DecisionCard.name(o)).font(.system(size: S(13), weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                     }
+                    ForEach(board.deckMix(d)) { m in
+                        HStack(spacing: 7) {
+                            DeckLetter(text: DecisionCard.letter(m, in: d), filled: true, small: true, color: Brand.blue)
+                            Text("+ " + DecisionCard.name(m)).font(.system(size: S(12.5), weight: .semibold)).foregroundStyle(Brand.blue).lineLimit(1)
+                        }
+                    }
                     if !n.isEmpty { Text("“\(n)”").font(.system(size: S(11.5))).italic().foregroundStyle(Brand.cream).lineLimit(2) }
                 } else {
                     Text("Not picked yet").font(.system(size: S(13), weight: .semibold)).foregroundStyle(Brand.amber)
@@ -465,8 +488,26 @@ struct DeckViewer: View {
         board.setChoice(d, pick: nil, note: note)
     }
     private func choose(_ d: BoardDecision, _ o: BoardOption) {
-        board.setChoice(d, pick: o.id, note: note)
+        // Another pick keeps what was blended in, less the option that is now the pick itself (as on a choice).
+        board.setChoice(d, pick: o.id, note: note, mix: board.deckMix(d).map(\.id).filter { $0 != o.id })
         open.option = o.id
+    }
+    /// An option can be blended in once the page has a pick, and it is not that pick (as on a choice, Decide.swift).
+    private func canBlend(_ d: BoardDecision, _ o: BoardOption) -> Bool { !d.multi && pick(d) != nil && pick(d) != o.id }
+    private func toggleBlend(_ d: BoardDecision, _ o: BoardOption) {
+        guard canBlend(d, o) else { return }
+        var ids = board.deckMix(d).map(\.id)
+        if let i = ids.firstIndex(of: o.id) { ids.remove(at: i) } else { ids.append(o.id) }
+        board.setChoice(d, pick: nil, note: note, mix: d.options.map(\.id).filter(ids.contains))
+        // Blending from a row leaves the stage where it was.
+        if open.option.isEmpty { open.option = shown(d)?.id ?? "" }
+    }
+    /// ↑ ↓: the option above / below on the stage, round again after the last one.
+    private func showOption(_ by: Int) -> KeyPress.Result {
+        if noteFocused || spotFocused || open.review { return .ignored }
+        guard let d = page, let o = shown(d), let i = d.options.firstIndex(of: o) else { return .ignored }
+        open.option = d.options[(i + by + d.options.count) % d.options.count].id
+        return .handled
     }
     private func step(_ by: Int) {
         saveNote()
@@ -525,12 +566,12 @@ struct DeckProgress: View {
 }
 
 struct DeckLetter: View {
-    let text: String; var filled = false; var small = false
+    let text: String; var filled = false; var small = false; var color = Brand.amber
     var body: some View {
         Text(text).font(.system(size: S(small ? 10 : 12), weight: .heavy, design: .monospaced))
             .foregroundStyle(filled ? Color(hex: 0x1a1200) : Brand.cream)
             .frame(width: S(small ? 18 : 22), height: S(small ? 18 : 22))
-            .background(RoundedRectangle(cornerRadius: small ? 5 : 6).fill(filled ? Brand.amber : .clear))
+            .background(RoundedRectangle(cornerRadius: small ? 5 : 6).fill(filled ? color : .clear))
             .overlay(RoundedRectangle(cornerRadius: small ? 5 : 6).stroke(filled ? .clear : Brand.line2))
     }
 }
@@ -547,16 +588,35 @@ struct DeckKind: View {
 }
 
 private struct DeckOptionRow: View {
-    let d: BoardDecision; let o: BoardOption; let viewing: Bool; let picked: Bool; let show: () -> Void
+    let d: BoardDecision; let o: BoardOption; let viewing: Bool; let picked: Bool
+    var blended = false
+    /// nil = nothing to blend into yet (no pick on the page), or this is the pick.
+    var blend: (() -> Void)? = nil
+    let show: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                DeckLetter(text: DecisionCard.letter(o, in: d), filled: picked)
+                DeckLetter(text: DecisionCard.letter(o, in: d), filled: picked || blended, color: blended ? Brand.blue : Brand.amber)
                 Text(DecisionCard.name(o)).font(.system(size: S(13.5), weight: .semibold)).foregroundStyle(.white).lineLimit(viewing ? 2 : 1)
                 Spacer(minLength: 4)
                 if picked { Image(systemName: "checkmark").font(.system(size: S(11), weight: .bold)).foregroundStyle(Brand.amber) }
             }
-            if o.rec { Pill(text: "suggested", color: Brand.amber) }
+            if o.rec || blend != nil {
+                HStack(spacing: 8) {
+                    if o.rec { Pill(text: "suggested", color: Brand.amber) }
+                    Spacer(minLength: 0)
+                    if let blend {
+                        Button(action: blend) {
+                            Text(blended ? "✓ Blended in" : "+ Blend in").font(.system(size: S(11), weight: .semibold))
+                                .foregroundStyle(blended ? Color.black : Brand.blue)
+                                .padding(.horizontal, 9).padding(.vertical, 4)
+                                .background(RoundedRectangle(cornerRadius: 9).fill(blended ? Brand.blue : .clear))
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.blue.opacity(0.7)))
+                        }
+                        .buttonStyle(SteerButton()).help("Take something from this option too; say what in the note (B)")
+                    }
+                }
+            }
             if viewing {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(o.points, id: \.self) { p in
@@ -568,7 +628,7 @@ private struct DeckOptionRow: View {
         }
         .padding(.horizontal, 9).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10).fill(viewing ? Brand.panel2 : Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(viewing ? Brand.cream : Brand.line, lineWidth: viewing ? 1.5 : 1))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(viewing ? Brand.cream : blended ? Brand.blue.opacity(0.8) : Brand.line, lineWidth: viewing ? 1.5 : 1))
         .contentShape(Rectangle()).onTapGesture(perform: show)
     }
 }
@@ -576,8 +636,9 @@ private struct DeckOptionRow: View {
 private struct DeckKeys: View {
     var body: some View {
         HStack(spacing: 6) {
-            key("1"); key("2"); key("3"); Text("see an option")
-            key("↩"); Text("pick it")
+            key("↑ ↓"); Text("options")
+            key("↩"); Text("pick")
+            key("B"); Text("blend in")
             key("← →"); Text("pages")
         }
         .font(.system(size: S(12))).foregroundStyle(Brand.mute)
@@ -654,7 +715,7 @@ struct DeckCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(ps) { d in
                     let o = board.isDecided(d) ? d.options.first { $0.id == board.verdict(d.id).pickString } : nil
-                    Text(o.map(DecisionCard.name) ?? "· " + d.title).font(.system(size: S(11.5)))
+                    Text(o.map { DecisionCard.name($0) + board.deckMix(d).map { " + " + DecisionCard.letter($0, in: d) }.joined() } ?? "· " + d.title).font(.system(size: S(11.5)))
                         .foregroundStyle(o == nil ? Brand.mute : Brand.ink).lineLimit(1)
                 }
             }
@@ -671,9 +732,12 @@ struct DeckCard: View {
         let mine = board.isDecided(d) ? d.options.first { $0.id == board.verdict(d.id).pickString } : nil
         let o = mine ?? d.options.first { $0.rec } ?? d.options.first
         let img = o.flatMap { $0.shot ?? MockSnapshots.shared.picture(for: $0, boardDir: board.project.boardDir) }
+        let open = { if let i = all.firstIndex(where: { $0.id == d.id }) { model.deckOpen = DeckOpen(projectId: board.project.id, deck: deck.id, page: i) } }
         return ZStack(alignment: .topLeading) {
             if let img {
-                BoardImage(dir: board.project.boardDir, path: img, height: S(86)).opacity(mine == nil ? 0.4 : 1)
+                // A click opens the deck on this page, never the file in Preview (request r261210-180747).
+                BoardImage(dir: board.project.boardDir, path: img, height: S(86), onOpen: open, openLabel: "Open the deck", pinHint: false)
+                    .opacity(mine == nil ? 0.4 : 1)
             } else {
                 Rectangle().fill(Brand.panel2).frame(height: S(86))
             }
@@ -685,7 +749,7 @@ struct DeckCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(mine == nil ? Brand.line : Brand.amber.opacity(0.7)))
         .contentShape(Rectangle())
-        .onTapGesture { if let i = all.firstIndex(where: { $0.id == d.id }) { model.deckOpen = DeckOpen(projectId: board.project.id, deck: deck.id, page: i) } }
+        .onTapGesture { open() }
         .help(d.title)
     }
 }

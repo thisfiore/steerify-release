@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Steerify features · why steering Claude stays easy</title>
+<meta name="description" content="Steerify is a native Mac app for steering Claude Code across your projects: choices with mockups, visual review of finished work and a roadmap, next to the sessions doing the work. Ship more, read less.">
+<link rel="canonical" href="https://steerify.dev/features.html">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0d0f12">
+<meta name="author" content="Frenk">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+<link rel="alternate" type="text/plain" title="LLM summary" href="/llms.txt">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Steerify">
+<meta property="og:url" content="https://steerify.dev/features.html">
+<meta property="og:title" content="Steerify · Steer Claude with 1 click. A Mac app for Claude Code">
+<meta property="og:description" content="Steerify is a native Mac app for steering Claude Code across your projects: choices with mockups, visual review of finished work and a roadmap, next to the sessions doing the work. Ship more, read less.">
+<meta property="og:image" content="https://steerify.dev/assets/og-3.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Steerify: 99 sessions open, 3 waiting on you. You decide. Claude builds. A free Mac app for steering Claude Code.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Steerify · Steer Claude with 1 click. A Mac app for Claude Code">
+<meta name="twitter:description" content="Steerify is a native Mac app for steering Claude Code across your projects: choices with mockups, visual review of finished work and a roadmap, next to the sessions doing the work. Ship more, read less.">
+<meta name="twitter:image" content="https://steerify.dev/assets/og-3.jpg">
+<meta name="twitter:image:alt" content="Steerify: 99 sessions open, 3 waiting on you. You decide. Claude builds. A free Mac app for steering Claude Code.">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://steerify.dev/#site","name":"Steerify","url":"https://steerify.dev/","inLanguage":"en","publisher":{"@type":"Person","name":"Frenk"}},{"@type":"SoftwareApplication","@id":"https://steerify.dev/#app","name":"Steerify","url":"https://steerify.dev/","applicationCategory":"DeveloperApplication","applicationSubCategory":"AI coding tool","operatingSystem":"macOS 15 or later","softwareVersion":"0.5.26","releaseNotes":"https://steerify.dev/releases.html","image":"https://steerify.dev/assets/og-3.jpg","screenshot":"https://steerify.dev/assets/shots/crops/hero.jpg","description":"Steerify is a native Mac app for steering Claude Code across projects. It keeps a steering board (choices with mockups, visual review of finished work, requirements and a roadmap) next to the Claude Code terminal sessions doing the work. Claude asks, builds and delivers on the board; you choose, look and approve, and approved work ships in one click.","featureList":["Every roadmap item starts its own briefed Claude Code session in the right repo","Choices with a mockup per option, answered with one click","Visual review: finished work arrives as pictures, with notes pinned on the picture","Session status from Claude Code hooks: working, waiting on you, idle","Release tab by product: one card per thing you ship (Mac app, website, iPhone app), approved work is committed, pushed and deployed by the session that built it","Steerify MCP server so Claude updates the board directly","Tasks: non-code work Claude does on a schedule (tutorials, reports, data collection), each run ending in a result you check","Multi-project: every project's board lives in its own git repo","Updates itself: new versions download in the background, one click to restart","Report a bug or ask for a feature from inside the app, no GitHub account; follow it on the public roadmap","Process shells: your dev servers start, stop and log under the sessions","iPhone companion app: review, pick and file requests from the phone; reply to users and squash their bugs"],"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR","availability":"https://schema.org/InStock","description":"Free and open source (MIT)"},"creator":{"@type":"Person","name":"Frenk"}},{"@type":"FAQPage","@id":"https://steerify.dev/#faq","mainEntity":[{"@type":"Question","name":"Is Steerify an AI?","acceptedAnswer":{"@type":"Answer","text":"No. Claude Code does the building, with your own login. Steerify is where you steer it. For small jobs like session summaries and sorting requests, it also uses Apple Intelligence on your Mac, when that is turned on."}},{"@type":"Question","name":"Do I need Claude Code?","acceptedAnswer":{"@type":"Answer","text":"Yes. Sessions run in a real terminal on your Mac. Steerify never sees your keys."}},{"@type":"Question","name":"Where does my board live?","acceptedAnswer":{"@type":"Answer","text":"In a folder of plain files in your own repo. Delete Steerify and it's all still yours."}},{"@type":"Question","name":"How does Steerify know what a Claude Code session is doing?","acceptedAnswer":{"@type":"Answer","text":"Through Claude Code hooks, never by reading the terminal output. Every session Steerify starts carries a few hooks (prompt, tool use, Stop, Notification, PermissionRequest), so it flips to working, idle or needs you the moment something happens. To tell finished from asked you something, it reads Claude's last reply in the session transcript. No polling, no tokens spent."}},{"@type":"Question","name":"How is Steerify different from T3 Code?","acceptedAnswer":{"@type":"Answer","text":"T3 Code manages agents: threads, branches and pull requests across Claude Code, Codex, Cursor and more, on every platform. Steerify manages decisions: choices with mockups, visual review and a roadmap, native on Mac, for Claude Code only. Running many agents? T3 Code. Tired of reading scrollback to decide? Steerify. Full comparison: https://steerify.dev/t3-code-alternative.html"}},{"@type":"Question","name":"Can Claude do work that isn't code?","acceptedAnswer":{"@type":"Answer","text":"Yes: that's the Tasks tab. A tutorial from your SOP, a weekly report, a data collection with your own tools. Give it an outcome and a few checks, run it once or on a schedule. Each run ends with a result you OK or send back; a run that never reports shows up as No result."}},{"@type":"Question","name":"What does it cost?","acceptedAnswer":{"@type":"Answer","text":"Nothing. Steerify is free and open source (MIT). You bring your own Claude Code login. Not made by Anthropic; Claude is their trademark."}},{"@type":"Question","name":"Found a bug? Want a feature?","acceptedAnswer":{"@type":"Answer","text":"Press the Beta pill or the Help menu: Report a bug, Ask for a feature, or a question. It shows exactly what gets sent (version, a screenshot if you want), and you see it move to fixed. GitHub issues work too."}},{"@type":"Question","name":"Is there a Windows version?","acceptedAnswer":{"@type":"Answer","text":"Not yet. Steerify is a native Mac app, and a Windows version means writing the whole app again. Leave your email on the Windows waitlist at https://steerify.dev/#windows: if enough people ask, it gets built, and you hear first."}}]}]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Instrument+Serif:ital@1&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="assets/site.css?v=16">
+<link rel="stylesheet" href="assets/story.css?v=23">
+<script src="assets/brand.js?v=10" defer></script>
+<script src="assets/infographics.js?v=8" defer></script>
+<script src="assets/story.js?v=10" defer></script>
+<script src="assets/beta.js?v=16" defer></script>
+<script src="assets/videos.js?v=5" defer></script>
+<script src="assets/clips.js?v=4" defer></script>
+<script src="assets/loop.js?v=2" defer></script>
+<script src="assets/tour.js?v=3" defer></script>
+<link rel="stylesheet" href="assets/v3.css?v=8">
+<script src="assets/github.js?v=2" defer></script>
+<script src="assets/harbour.js?v=2" defer></script>
+<link rel="stylesheet" href="assets/menu.css?v=1">
+<link rel="stylesheet" href="assets/levels.css?v=1">
+<script src="assets/levels.js?v=1" defer></script>
+<script src="assets/menu.js?v=2" defer></script>
+<script src="assets/iphone.js?v=1" defer></script>
+<script src="/assets/hit.js?v=2" defer></script>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html"><span data-wheel="tile"></span><b>STEERIFY</b></a>
+    <span class="by" title="Made by a human"><span class="me me-live" role="img" aria-label="Frenk, in pixels, reacting"></span><i>by Frenk</i></span>
+    <nav>
+      <button type="button" class="fm-b" data-menu aria-expanded="false" aria-controls="menu">Features <i>▼</i></button>
+      <a href="index.html#real">Screenshots</a>
+      <a href="index.html#iphone">iPhone</a>
+      <a href="releases.html">What's new</a>
+      <a href="tutorial.html">Tutorial</a>
+      <a class="btn sm amber" href="index.html#get" data-send-swap>Download</a>
+      <button type="button" class="burger" data-menu aria-expanded="false" aria-controls="menu" aria-label="Menu"><span></span></button>
+    </nav>
+    <div class="menu" id="menu">
+      <div class="menu-send"><a class="btn amber" href="index.html#get" data-send>Send to my Mac</a><p>Steerify runs on a Mac. Send yourself the link, and download it there.</p></div>
+      <h4>Features</h4>
+      <div class="menu-g">
+        <a href="#decide"><i>→</i>Deciding, with pictures</a>
+        <a href="#say"><i>01</i>Say what you want</a>
+        <a href="#pictures"><i>02</i>Confirm it with pictures</a>
+        <a href="#right-thing"><i>03</i>Build the right thing</a>
+        <a href="#sync"><i>04</i>Always in sync</a>
+        <a href="#needs-you"><i>05</i>Only what needs you</a>
+        <a href="#standard"><i>06</i>One standard</a>
+        <a href="#tests"><i>07</i>Tests in the right place</a>
+        <a href="#skills"><i>08</i>Skills, not repeats</a>
+        <a href="#lost"><i>09</i>Never lost</a>
+        <a href="#mac"><i>10</i>Small jobs stay on your Mac</a>
+        <a href="#tasks"><i>11</i>Not only code: Tasks</a>
+        <a href="#ship"><i>12</i>Ship by product</a>
+        <a href="#feedback"><i>13</i>Tell us, watch it land</a>
+      </div>
+      <div class="menu-more">
+        <a href="index.html#real">Screenshots</a><a href="index.html#iphone">iPhone app</a><a href="index.html#watch">Short films</a><a href="index.html#tech">Under the hood</a><a href="index.html#faq">FAQ</a><a class="mo" href="releases.html">What's new</a><a class="mo" href="tutorial.html">Tutorial</a><a href="index.html#get">Download</a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+
+  <section class="fhead">
+    <div class="wrap">
+      <span class="eyebrow">Features</span>
+      <h1 class="fh1">Why it stays <em>easy.</em></h1>
+      <p class="lead" style="margin-top:16px">The ideas behind "Steer Claude with 1 click": how Claude asks, how work comes back, and how dozens of sessions stay calm.</p>
+      <p style="margin-top:22px"><a class="btn" href="index.html#top">← Back to the home page</a></p>
+    </div>
+  </section>
+
+  <section id="decide">
+    <div class="wrap">
+      <span class="eyebrow">The core</span>
+      <h2 style="margin-top:14px">Deciding is the whole job.</h2>
+      <p class="lead" style="margin-top:14px">Claude never builds on a guess. It asks on the board first, one picture per option. You answer in seconds.</p>
+      <div class="mv" style="margin-top:44px">
+        <div>
+          <ul class="tech" style="margin-top:0">
+            <li><b>Pick one.</b> One click on the option you meant. Claude marks the one it would suggest.</li>
+            <li><b>Blend two.</b> "B, with the colours of A." Take something from another option and say what in a note.</li>
+            <li><b>Write your own.</b> None of them fit? Answer in your own words.</li>
+            <li><b>Park it.</b> Not now. It waits, and nothing gets built on it.</li>
+          </ul>
+          <p style="margin-top:14px">Then your answers start the build: several answers, one briefed session.</p>
+          <p class="aside">Opinions are cheaper than rewrites.</p>
+        </div>
+        <div class="duo duo-col">
+          <figure class="duo-i"><figcaption>The idea</figcaption><div data-scene="decide"></div></figure>
+          <figure class="duo-a"><figcaption>In the app</figcaption><img src="assets/shots/crops/decide.jpg" width="1400" height="969" loading="lazy" alt="The Choices tab in the app: a question with options A and B, each with its pros and cons, Save choice"></figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="anyone" style="padding-top:0">
+    <div class="wrap" data-levels>
+      <span class="eyebrow">For anyone who builds</span>
+      <h2 style="margin-top:14px">Code or no code. Anyone can steer.</h2>
+      <p class="lead" style="margin-top:14px">Tell Steerify how technical you are. Its screens and Claude's words change to fit you. The work behind them stays the same.</p>
+      <div class="lv">
+        <div class="lv-pick" role="group" aria-label="How technical are you?">
+          <button class="lv-who" data-lv="explorer" style="--c:#4ade80" aria-pressed="true"><canvas data-px="explorer" width="24" height="24" aria-hidden="true"></canvas><div><b>BEGINNER</b><span>I have an idea. Code is not my thing.</span></div></button>
+          <button class="lv-who" data-lv="tinkerer" style="--c:#c4a7ff" aria-pressed="false"><canvas data-px="tinkerer" width="24" height="24" aria-hidden="true"></canvas><div><b>SEMI-NERD</b><span>I use apps and spreadsheets. I can follow along.</span></div></button>
+          <button class="lv-who" data-lv="builder" style="--c:#d97757" aria-pressed="false"><canvas data-px="builder" width="24" height="24" aria-hidden="true"></canvas><div><b>FULL NERD</b><span>I read code, use git and ship myself.</span></div></button>
+          <p class="lv-note">Started from an AI Traction recipe? You start as a Beginner, and Claude follows the recipe's answers.</p>
+        </div>
+        <div>
+          <div class="lv-win" role="img" aria-label="The same bakery project shown at the chosen level: the words on the cards, the choice, the release button and the terminal change">
+            <div class="lv-bar"><i></i><i></i><i></i><span class="t">NONNA'S BAKERY</span><span class="sp"></span><span class="lv-pill"></span></div>
+            <div class="lv-fade">
+              <div class="lv-body">
+                <div class="lv-board">
+                  <div class="lv-tabs"></div>
+                  <div class="lv-card"><span class="k">READY TO LOOK AT</span><span class="msg" data-done></span></div>
+                  <div class="lv-card"><span class="k">A CHOICE FOR YOU</span><span class="msg" data-ask></span><div class="lv-opts"></div></div>
+                  <div class="lv-row"><span class="lv-go"></span><span class="lv-steps"></span></div>
+                </div>
+                <div class="lv-term"><div>
+                  <div class="c">● Building the menu page</div>
+                  <div class="m">$ git switch -c steer/menu</div>
+                  <div>  edit  app/menu/page.tsx</div>
+                  <div>  edit  lib/orders.ts</div>
+                  <div class="m">$ npm test</div>
+                  <div class="g">  ✓ 14 passed</div>
+                  <div class="m">$ git push -u origin steer/menu</div>
+                  <div class="c">● Delivered to To test</div>
+                </div></div>
+              </div>
+              <div class="lv-fold">▸ <b>Claude</b> is working · open the terminal</div>
+            </div>
+          </div>
+          <div class="lv-diff"><div><b>WORDS</b><span></span></div><div><b>YOU DECIDE</b><span></span></div><div><b>ON SCREEN</b><span></span></div></div>
+        </div>
+      </div>
+      <p class="aside" style="margin-top:18px">Same boat. Different oars.</p>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <span class="eyebrow">How it works</span>
+      <h2 style="margin-top:14px">From one sentence to shipped.</h2>
+      <p class="lead" style="margin-top:14px">Thirteen ideas, no manual. Scroll, watch, done.</p>
+      <div class="moves">
+        <div class="mv duo-mv" id="say">
+          <div><span class="num">01</span><h3>Say what you want.</h3><p>Write it in plain words. Steerify turns it into requirements, docs and a roadmap.</p><p class="aside">No template to fill in.</p></div>
+          <div class="duo">
+            <figure class="duo-i"><figcaption>The idea</figcaption><div data-scene="0"></div></figure>
+            <figure class="duo-a"><figcaption>In the app</figcaption><img src="assets/shots/crops/how-say.jpg" width="1400" height="1457" loading="lazy" alt="The New request sheet: plain words, a marked screenshot, and Steerify sorting it"></figure>
+          </div>
+        </div>
+        <div class="mv duo-mv" id="pictures">
+          <div><span class="num">02</span><h3>Confirm it with pictures.</h3><p>Before anything is built, Claude shows the options as mockups, each with its pros and cons. You pick the one you meant, or send a link to someone else and let them weigh in.</p><p class="aside">Look first. Build second.</p></div>
+          <div class="duo">
+            <figure class="duo-i"><figcaption>The idea</figcaption><div data-scene="1"></div></figure>
+            <figure class="duo-a"><figcaption>In the app</figcaption><img src="assets/shots/crops/how-pictures.jpg" width="1400" height="787" loading="lazy" alt="A choice in the app: option A as a picture, its points, and Choose A"></figure>
+          </div>
+        </div>
+        <div class="mv duo-mv" id="right-thing">
+          <div><span class="num">03</span><h3>Build the right thing.</h3><p>Each answer starts a Claude session, already briefed, in the right repo.</p><p class="aside">Every terminal has a reason to exist.</p></div>
+          <div class="duo">
+            <figure class="duo-i"><figcaption>The idea</figcaption><div data-scene="2"></div></figure>
+            <figure class="duo-a"><figcaption>In the app</figcaption><img src="assets/shots/crops/how-build.jpg" width="1400" height="403" loading="lazy" alt="A roadmap chapter in the app: each key result with its own Start button"></figure>
+          </div>
+        </div>
+        <div class="mv duo-mv" id="sync">
+          <div><span class="num">04</span><h3>Always in sync.</h3><p>Every session sits on its roadmap item. The status moves on its own.</p><p class="aside">A status meeting, minus the meeting.</p></div>
+          <div class="duo">
+            <figure class="duo-i"><figcaption>The idea</figcaption><div data-scene="3"></div></figure>
+            <figure class="duo-a"><figcaption>In the app</figcaption><img src="assets/shots/crops/how-sync.jpg" width="1400" height="403" loading="lazy" alt="A chapter in the app: progress, items in review, and the delivery they came from"></figure>
+          </div>
+        </div>
+        <div class="mv duo-mv" id="needs-you">
+          <div><span class="num">05</span><h3>Only what needs you.</h3><p>Nine sessions running, three waiting on you. You see those three: rowing is blue, your turn is violet with a Test or Answer button, done is grey with a tick. On top of the board, at most two next steps.</p><p class="aside">The other six don't need a babysitter.</p></div>
+          <div class="duo">
+            <figure class="duo-i"><figcaption>The idea</figcaption><div data-scene="4"></div></figure>
+            <figure class="duo-a"><figcaption>In the app</figcaption><img src="assets/shots/crops/how-needs.jpg" width="1400" height="335" loading="lazy" alt="The session column in the app: working, waiting on you, idle"></figure>
+          </div>
+        </div>
+        <div class="mv duo-mv" id="standard">
+          <div><span class="num">06</span><h3>One standard.</h3><p>Every delivery is checked against the same design and the same tests. Pin a note where it's wrong; it goes back to the session that built it.</p><p class="aside">Your eyes are faster than your scroll wheel.</p></div>
+          <div class="duo">
+            <figure class="duo-i"><figcaption>The idea</figcaption><div data-scene="5"></div></figure>
+            <figure class="duo-a"><figcaption>In the app</figcaption><img src="assets/shots/crops/how-standard.jpg" width="1400" height="881" loading="lazy" alt="A delivery opened big in the app: the picture, Mark it right, OK, Refine, Broken"></figure>
+          </div>
+        </div>
+        <div class="mv duo-mv" id="tests">
+          <div><span class="num">07</span><h3>Tests that open in the right place.</h3><p>Claude tests its own work first. Then each test you get is one picture of the exact thing to check, one line of what you should see, and a link that opens on that screen, with sample data already there.</p><p class="aside">No setup. No hunting for the page.</p></div>
+          <div class="duo">
+            <figure class="duo-i"><figcaption>The idea</figcaption><div data-scene="focus"></div></figure>
+            <figure class="duo-a"><figcaption>In the app</figcaption><img src="assets/shots/crops/how-tests.jpg" width="1400" height="401" loading="lazy" alt="A test in the app: one picture, one line to check, Test local, Looks right or To refine"></figure>
+          </div>
+        </div>
+        <div class="mv flip" id="skills">
+          <div><span class="num">08</span><h3>Skills, not repeats.</h3><p>What works becomes a skill. Every session reuses it, so everything stays aligned.</p><p class="aside">Solve it once. Stop explaining it.</p></div>
+          <div data-scene="6"></div>
+        </div>
+        <div class="mv duo-mv" id="lost">
+          <div><span class="num">09</span><h3>Never lost.</h3><p>Close the laptop and come back: Steerify remembers the chapter you were on, what happened last and what comes next. The menu bar tells you whose turn it is.</p><p class="aside">Close the laptop. Nothing forgets.</p></div>
+          <div class="duo">
+            <figure class="duo-i"><figcaption>The idea</figcaption><div class="info" data-info="leftoff" role="img" aria-label="A chapter card with progress, last and next steps and a Resume button, next to the menu bar panel saying your turn"></div></figure>
+            <figure class="duo-a"><figcaption>In the app</figcaption><img src="assets/shots/crops/how-lost.jpg" width="1400" height="329" loading="lazy" alt="Where you left off, in the app: the chapter, what happened last, what is next, Resume chapter"></figure>
+          </div>
+        </div>
+        <div class="mv duo-mv" id="mac">
+          <div><span class="num">10</span><h3>The small jobs stay on your Mac.</h3><p>Session summaries, sorting a new request, roadmap ideas from your commits, a first check of each screenshot: Apple Intelligence does them on your Mac's own chip. Free, private, and optional. Claude still does the building.</p><p class="aside">Not everything needs the cloud.</p></div>
+          <div class="duo">
+            <figure class="duo-i"><figcaption>The idea</figcaption><div data-scene="mac"></div></figure>
+            <figure class="duo-a"><figcaption>In the app</figcaption><img src="assets/shots/crops/how-mac.jpg" width="1400" height="331" loading="lazy" alt="Steerify thinks, in the app: Apple Intelligence sorts a new request as a feature and names its chapter"></figure>
+          </div>
+        </div>
+        <div class="mv" id="tasks">
+          <div><span class="num">11</span><h3>Not only code: Tasks.</h3><p>A tutorial from your SOP, the Monday data collection, a report. Claude does it with your tools and your standards, once or on a schedule. A run only ends with a result: what it made, the numbers, a tick or a cross on every check. You say OK or Redo.</p><p class="aside">Plan it once. Check the result, not the session.</p></div>
+          <figure class="shot"><img src="assets/shots/crops/how-tasks.jpg" width="1155" height="958" alt="The Tasks tab: a running tutorial, a weekly report to check with its numbers and one failed check, a run with no result, the schedule with its run history" loading="lazy"></figure>
+        </div>
+        <div class="mv flip" id="ship">
+          <div><span class="num">12</span><h3>Ship by product.</h3><p>One card for each thing you ship: the Mac app, the website, the iPhone app. Each one shows its live version and the approved work waiting for it. Press Ship and the session that built it commits, pushes and deploys. A stopped release stays calm: the old version is still live, and Fix it with Claude gets the log.</p><p class="aside">Approve it. Ship it. Go to bed.</p></div>
+          <figure class="shot"><img src="assets/shots/crops/how-ship.jpg" width="900" height="841" alt="The Release tab after Ship: the app card went from v0.5.12 to v0.5.13, and a pixel boat with fireworks says App v0.5.13 is out" loading="lazy"></figure>
+        </div>
+        <div class="mv" id="feedback">
+          <div><span class="num">13</span><h3>Tell us, watch it land.</h3><p>Report a bug or ask for a feature from inside Steerify. You don't need a GitHub account, and the sheet shows exactly what will be sent before it goes. It lands on our board as a request, and you follow it on the <a href="https://relay.steerify.dev/roadmap/steerify-4cfac6">public roadmap</a> from Next to Live. Your own project gets the same: a feedback form and a roadmap page in your brand.</p><p class="aside">Feedback that doesn't vanish into a form.</p></div>
+          <figure class="shot"><img src="assets/shots/crops/how-feedback.jpg" width="1185" height="1105" alt="The Spotted a bug? sheet inside Steerify: Bug, Feature or Question, what went wrong, and what is sent with it: app version, macOS, a screenshot of the window" loading="lazy"></figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="fend" style="padding-top:0">
+    <div class="wrap" style="text-align:center">
+      <h2>Take the wheel.</h2>
+      <p class="lead" style="margin:14px auto 0">Free and open source. Download it, add a folder, start steering.</p>
+      <p style="margin-top:22px"><a class="px" data-dl href="https://github.com/thisfiore/steerify-release/releases">▶ DOWNLOAD FOR MAC<small data-dl-meta>free and open source</small></a></p>
+    </div>
+  </section>
+</main>
+
+
+<footer>
+  <div class="wrap">
+    <div class="credits">
+      <p class="me-row"><span class="slot"><span class="me" role="img" aria-label="Frenk, in pixels"></span><span class="pixi" data-pix="dragon" style="--w:18;--h:12"></span></span><span>Made by a human, <b>Frenk</b>. <i class="me-note">Pixels may flatter.</i></span></p>
+      <p><span class="slot"><span class="pixi" data-pix="phoenix" style="--w:16;--h:13"></span></span><span>With <b>1 phoenix</b>, a wonderful woman.</span></p>
+      <p><span class="slot"><span class="pixi" data-pix="cat" style="--w:10;--h:10"></span><span class="pixi" data-pix="cat" data-pal="orange" style="--w:10;--h:10"></span><span class="pixi" data-pix="cat" data-pal="black" style="--w:10;--h:10"></span></span><span>And <b>3 cats</b>, on the keyboard.</span></p>
+      <p class="aside"><span class="slot"></span><span>Typed mostly by Claude.</span></p>
+    </div>
+    <div class="foot-meta">
+      <span><span data-wheel></span> <b class="pix" style="color:var(--cream)">STEERIFY</b></span>
+      <span><a href="privacy.html" style="text-decoration:underline">Privacy</a> · Independent project · not affiliated with Anthropic or Apple · Claude and Apple Intelligence are their trademarks</span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

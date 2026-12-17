@@ -93,6 +93,21 @@ fi
 [ $DRY = 1 ] && say "would push private main" || git push -q origin HEAD:main
 SHA=$(git rev-parse --short HEAD)
 
+# 3c. Relay (relay.steerify.dev): shared choices / tests, feedback and HQ only work once it runs their code, and it
+#     has its own deploy (relay/deploy.sh, never on push). Relay changes not live yet go out with this release, so a
+#     feature never ships on the Mac while the relay still refuses it (request r261210-154711).
+RELAY_APP=$(doctl apps list --format ID,Spec.Name --no-header 2>/dev/null | awk '$2=="steerify-relay"{print $1}')
+RELAY_LIVE=$([ -n "$RELAY_APP" ] && doctl apps get $RELAY_APP -o json 2>/dev/null | node -e 'try{const a=JSON.parse(require("fs").readFileSync(0))[0];process.stdout.write((a.active_deployment.services||[]).map(s=>s.source_commit_hash).find(Boolean)||"")}catch{}')
+if [ -z "$RELAY_LIVE" ] || ! git cat-file -e "$RELAY_LIVE^{commit}" 2>/dev/null; then
+  say "relay: can't tell which commit is live (doctl?): check relay/ changes by hand, deploy with relay/deploy.sh"
+elif git diff --quiet $RELAY_LIVE HEAD -- relay; then
+  say "relay: up to date (${RELAY_LIVE:0:8})"
+else
+  CHANGED=$(git diff --name-only $RELAY_LIVE HEAD -- relay | tr '\n' ' ')
+  if [ $DRY = 1 ]; then say "relay: not live since ${RELAY_LIVE:0:8} ($CHANGED): would deploy it"
+  else say "relay: deploying, not live since ${RELAY_LIVE:0:8} ($CHANGED)"; relay/deploy.sh || die "relay deploy failed: fix it, then run the release again"; fi
+fi
+
 # 4. DMG.
 [ $DRY = 1 ] && [ -n "$(git status --porcelain VERSION)" ] && trap 'git checkout -q VERSION' EXIT
 scripts/bundle.sh --dmg

@@ -177,6 +177,35 @@ enum SessionFlowDemo {
     }
 }
 
+/// Test hook `--flow-script "<seconds>:<n>=<status>[:<tool>|<detail>];…"` (with `--flow-demo`): the demo sessions change
+/// over time, for the landing clips. `n` = the n-th session of the project (0-based, as started); the optional tool and
+/// detail become that card's last action, as a PreToolUse hook would write it ("Edit|app.js", "Bash|npm test").
+enum SessionFlowScript {
+    @MainActor static func run(_ m: AppModel, _ spec: String) {
+        guard CommandLine.arguments.contains("--background") else { return }
+        for step in spec.split(separator: ";") {
+            let p = step.split(separator: ":", maxSplits: 2).map(String.init)
+            guard p.count >= 2, let at = Double(p[0]) else { continue }
+            let kv = p[1].split(separator: "=").map(String.init)
+            guard kv.count == 2, let n = Int(kv[0]) else { continue }
+            let act = p.count > 2 ? p[2].split(separator: "|", maxSplits: 1).map(String.init) : []
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                guard let proj = m.project else { return }
+                let all = m.sessions(of: proj.id)
+                guard n < all.count else { return }
+                let s = all[n]
+                if kv[1] == "ended" { s.running = false; s.status = .ended } else if let v = SessionStatus(rawValue: kv[1]) { s.status = v; s.statusAt = Date() }
+                if let tool = act.first {
+                    try? FileManager.default.createDirectory(at: SessionHooks.dir, withIntermediateDirectories: true)
+                    let line = "\(tool)\t\(Date().timeIntervalSince1970)\t\(act.count > 1 ? act[1] : "")\n"
+                    try? line.write(to: SessionHooks.dir.appendingPathComponent(s.id.uuidString + ".act"), atomically: true, encoding: .utf8)
+                }
+                m.sessionsChanged()
+            }
+        }
+    }
+}
+
 /// Test hook `--background --origin-ping-demo` (scratch project selected): a dry session started from the first
 /// request that asked choices; answer them one by one and log whether that session is pinged (only after the last).
 enum OriginPingDemo {
