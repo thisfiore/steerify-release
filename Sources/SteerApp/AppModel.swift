@@ -484,6 +484,9 @@ final class AppModel: ObservableObject {
             if let ref = q["item"] ?? q["ref"], !ref.isEmpty { focusItem(projectId: pid, ref: ref) }
         case "case":       // steerify://case?project=steerify&id=<case>&build=dev|prod → Steerify Lab reset to that case (TestLab.swift)
             openCase(projectId: pid, caseId: q["id"] ?? "", build: q["build"], url: url)
+        case "usage":      // steerify://usage?project=steerify → the Claude usage panel under the top bar's chip (PlanUsage.swift)
+            if let id = q["project"], projects.contains(where: { $0.id == id }) { selectedProjectId = id }
+            PlanUsage.shared.opened(); PlanUsage.shared.panelOpen = true
         case "squash":     // steerify://squash?project=sb → the bug squash modal for that project (BugSquash.swift)
             if let pp = projects.first(where: { $0.id == pid }) {
                 selectedProjectId = pp.id

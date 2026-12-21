@@ -44,8 +44,9 @@ extension AppModel {
 //
 // One option at a time fills the window with its visual (a UI mockup, a logic scheme or a picture); the side column
 // keeps the question, the options with pros and cons, Pick and the note. Topics and their progress stay on top.
-// ↑ ↓ (or 1–4) show an option, ↩ picks it, B blends it into the pick, ← → change page; after the last page comes Review, where one Send hands Claude
-// the whole set.
+// ↑ ↓ (or 1–4) show an option, ↩ picks it and moves on, B blends it into the pick, ← → change page; after the last page comes
+// Review (always shown as the last step of the progress), where ↩ (or ⌘↩) confirms and hands Claude the whole set
+// (request r261221-153522: one key carries you from the first page to Confirm).
 
 struct DeckOpen: Identifiable {
     let id = UUID()
@@ -85,6 +86,10 @@ struct DeckViewer: View {
     @State private var spotText = ""
     @FocusState private var spotFocused: Bool
     @ObservedObject private var snaps = MockSnapshots.shared
+    /// The last ↩ that picked: a ↩ on Review within half a second of it is a double tap, not a confirm.
+    @State private var lastPick = Date.distantPast
+    /// The page whose pick just landed: the ✓ shows for a beat before the next page.
+    @State private var landing: String?
 
     private var deck: BoardDeck? { board.deck(open.deck) }
     private var pages: [BoardDecision] { deck.map(board.pages) ?? [] }
@@ -129,9 +134,16 @@ struct DeckViewer: View {
             guard let d = page, let o = shown(d), canBlend(d, o) else { return .ignored }
             toggleBlend(d, o); return .handled
         }
-        .onKeyPress(.return) {
-            if noteFocused || spotFocused || open.review { return .ignored }
-            if let d = page, let o = shown(d) { choose(d, o) }
+        .onKeyPress(.return, phases: [.down, .repeat]) { k in
+            if spotFocused { return .ignored }
+            if open.review {
+                // Confirm on a fresh press only: never a held ↩, nor the second half of a double tap on the last page.
+                guard !noteFocused, k.phase == .down, let deck, board.deckSent(deck) == nil, board.deckPicked(deck) > 0,
+                      Date().timeIntervalSince(lastPick) > 0.5 else { return noteFocused ? .ignored : .handled }
+                send(deck); return .handled
+            }
+            if noteFocused { return .ignored }
+            if let d = page, let o = shown(d) { pickAndGo(d, o) }
             return .handled
         }
         .onKeyPress(characters: CharacterSet(charactersIn: "1234")) { k in
@@ -152,7 +164,9 @@ struct DeckViewer: View {
                     .font(.system(size: S(11.5))).foregroundStyle(Brand.mute).lineLimit(1)
             }
             Spacer(minLength: 12)
-            DeckProgress(board: board, deck: deck, current: open.review ? nil : page?.id) { id in go(to: id) }
+            DeckProgress(board: board, deck: deck, current: open.review ? nil : page?.id, reviewStep: true, onReview: open.review) { id in
+                if id == DeckProgress.review { saveNote(); open.review = true; focused = true } else { go(to: id) }
+            }
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text("\(picked)").font(.system(size: S(20), weight: .bold)).foregroundStyle(.white)
                 Text("OF \(total) PICKED").font(Brand.label(11)).tracking(0.6).foregroundStyle(picked == total ? Brand.green : Brand.amber)
@@ -238,7 +252,9 @@ struct DeckViewer: View {
             if let o {
                 let mine = pick(d) == o.id
                 PixelCTA(title: mine ? "Your pick: \(DecisionCard.letter(o, in: d))\(blend)" : "Pick \(DecisionCard.letter(o, in: d))",
-                         icon: mine ? "check" : "choice", shortcut: mine ? nil : "↩", fullWidth: true, selected: mine) { choose(d, o) }
+                         icon: mine ? "check" : "choice", shortcut: "↩", fullWidth: true, selected: mine) { pickAndGo(d, o) }
+                Text(nextHint(d)).font(.system(size: S(11.5))).foregroundStyle(last(d) ? Brand.amber : Brand.mute)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             TextField(mix.isEmpty ? "Note (optional)" : "What to take from \(mix.map { DecisionCard.letter($0, in: d) }.joined(separator: " and "))?", text: $note, axis: .vertical)
                 .textFieldStyle(.plain).font(.system(size: S(12.5))).lineLimit(1...4)
@@ -440,13 +456,14 @@ struct DeckViewer: View {
                         .font(.system(size: S(14), weight: .semibold)).foregroundStyle(.white)
                     TextField("Anything else for Claude (optional)", text: $deckNote)
                         .textFieldStyle(.plain).font(.system(size: S(12))).focused($noteFocused)
+                        .onSubmit { if picked > 0 { send(deck) } }
                     Text("Claude gets \(picked) pick\(picked == 1 ? "" : "s") and \(notes) note\(notes == 1 ? "" : "s") when you confirm, nothing before.")
                         .font(.system(size: S(11.5))).foregroundStyle(Brand.mute)
                 }
             }
             Spacer()
             if sent == nil {
-                PixelCTA(title: "Confirm", icon: "check", shortcut: "⌘↩") { send(deck) }
+                PixelCTA(title: "Confirm", icon: "check", shortcut: "↩") { send(deck) }
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(picked == 0).opacity(picked == 0 ? 0.4 : 1)
             }
@@ -471,8 +488,8 @@ struct DeckViewer: View {
                 DeckKeys()
                 Spacer()
                 Text("Nothing goes to Claude until you confirm").font(.system(size: S(12))).foregroundStyle(Brand.mute)
-                Button(i + 1 < pages.count ? "Next: \(pages[i + 1].title) →" : "Review →") { step(1) }
-                    .buttonStyle(SteerButton()).foregroundStyle(page.map { pick($0) != nil } == true ? Brand.amber : Brand.cream).lineLimit(1)
+                Button(i + 1 < pages.count ? "Next: \(pages[i + 1].title) →" : "Last step: Review & confirm →") { step(1) }
+                    .buttonStyle(SteerButton()).foregroundStyle(page.map { pick($0) != nil } == true || i + 1 >= pages.count ? Brand.amber : Brand.cream).lineLimit(1)
             }
         }
         .foregroundStyle(Brand.cream)
@@ -491,6 +508,27 @@ struct DeckViewer: View {
         // Another pick keeps what was blended in, less the option that is now the pick itself (as on a choice).
         board.setChoice(d, pick: o.id, note: note, mix: board.deckMix(d).map(\.id).filter { $0 != o.id })
         open.option = o.id
+    }
+    /// ↩ / Pick: the option becomes the pick, the ✓ shows for a beat, then the next page (after the last one, Review).
+    /// Picking the option that is already the pick just moves on.
+    private func pickAndGo(_ d: BoardDecision, _ o: BoardOption) {
+        if landing != nil { return }
+        lastPick = Date()
+        let again = pick(d) == o.id
+        if !again { choose(d, o) }
+        landing = d.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + (again ? 0 : 0.35)) {
+            landing = nil
+            guard page?.id == d.id, !open.review else { return }
+            step(1); focused = true
+        }
+    }
+    private func last(_ d: BoardDecision) -> Bool { pages.last?.id == d.id }
+    /// Under Pick: where ↩ takes you, so the end of the deck is never a surprise.
+    private func nextHint(_ d: BoardDecision) -> String {
+        guard let i = pages.firstIndex(where: { $0.id == d.id }) else { return "" }
+        if i + 1 < pages.count { return "↩ picks it and goes on to “\(pages[i + 1].title)”" }
+        return "Last choice · ↩ picks it and opens Review, where you confirm all \(pages.count)"
     }
     /// An option can be blended in once the page has a pick, and it is not that pick (as on a choice, Decide.swift).
     private func canBlend(_ d: BoardDecision, _ o: BoardOption) -> Bool { !d.multi && pick(d) != nil && pick(d) != o.id }
@@ -537,11 +575,30 @@ struct DeckProgress: View {
     let deck: BoardDeck
     var current: String? = nil
     var compact = false
+    /// The deck viewer shows Review as the last step after the topics, so the end of the deck is visible from page 1.
+    var reviewStep = false
+    var onReview = false
     var onPage: ((String) -> Void)? = nil
+    static let review = "__review"
     var body: some View {
         HStack(alignment: .top, spacing: compact ? 8 : 14) {
             ForEach(deck.topics, id: \.name) { t in topic(t) }
+            if reviewStep { reviewMark }
         }
+    }
+    private var reviewMark: some View {
+        let sent = board.deckSent(deck) != nil
+        let c = sent ? Brand.green : onReview ? Brand.cream : Brand.mute
+        return VStack(alignment: .leading, spacing: 5) {
+            RoundedRectangle(cornerRadius: 2).fill(sent ? Brand.green : onReview ? Brand.amber : .clear)
+                .overlay(RoundedRectangle(cornerRadius: 2).stroke(sent || onReview ? .clear : Brand.line2, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2])))
+                .frame(width: S(34), height: S(7))
+                .overlay(RoundedRectangle(cornerRadius: 3.5).stroke(Brand.cream, lineWidth: 1.5).padding(-2.5).opacity(onReview ? 1 : 0))
+                .contentShape(Rectangle().inset(by: -4))
+                .onTapGesture { onPage?(DeckProgress.review) }
+            Text(sent ? "✓ CONFIRMED" : "REVIEW").font(Brand.label(9)).tracking(0.8).lineLimit(1).fixedSize().foregroundStyle(c)
+        }
+        .help("Last step: review every pick, then confirm")
     }
     private func topic(_ t: BoardDeck.Topic) -> some View {
         let done = t.pages.filter { id in board.decisions.first { $0.id == id }.map(board.isDecided) ?? false }
@@ -637,7 +694,7 @@ private struct DeckKeys: View {
     var body: some View {
         HStack(spacing: 6) {
             key("↑ ↓"); Text("options")
-            key("↩"); Text("pick")
+            key("↩"); Text("pick & next")
             key("B"); Text("blend in")
             key("← →"); Text("pages")
         }

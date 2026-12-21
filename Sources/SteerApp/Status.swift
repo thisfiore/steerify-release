@@ -16,6 +16,14 @@ enum SessionHooks {
     static var dir: URL { ProjectStore.dir.appendingPathComponent("status", isDirectory: true) }
     static var script: URL { ProjectStore.dir.appendingPathComponent("hook.sh") }
     static var settings: URL { ProjectStore.dir.appendingPathComponent("claude-hooks.json") }
+    /// The silent status line that keeps Claude Code's plan limits (PlanUsage.swift).
+    static var limitsScript: URL { ProjectStore.dir.appendingPathComponent("limits.sh") }
+    /// You set a status line of your own (~/.claude/settings.json): Steerify leaves it alone.
+    static var userHasStatusLine: Bool {
+        let f = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/settings.json")
+        guard let d = try? Data(contentsOf: f), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return false }
+        return o["statusLine"] != nil
+    }
     /// One MCP config per Steerify copy (bundle id + install path), pointing at that copy's own binary,
     /// so test / demo copies never redirect the user's sessions to a temporary binary.
     static var mcpConfig: URL {
@@ -67,12 +75,31 @@ enum SessionHooks {
             try? sh.write(to: script, atomically: true, encoding: .utf8)
             chmod(script.path, 0o755)
         }
+        // Plan limits (PlanUsage.swift): Claude Code gives status-line scripts `rate_limits` (weekly + 5-hour, % and reset).
+        // A silent status line keeps the last one for the top bar's usage chip. Only when you have no status line of
+        // your own: ours would replace it in Steerify's sessions (--settings wins over your settings).
+        let limitsSh = """
+        #!/bin/sh
+        # Steerify: keep the plan limits Claude Code gives its status line (rate_limits) for the app. Prints nothing.
+        in=$(cat)
+        case "$in" in *'"rate_limits"'*) ;; *) exit 0 ;; esac
+        d="$HOME/Library/Application Support/Steerify/usage"
+        mkdir -p "$d"
+        printf '%s' "$in" > "$d/limits.json.tmp" && mv "$d/limits.json.tmp" "$d/limits.json"
+        exit 0
+        """
+        if (try? String(contentsOf: limitsScript, encoding: .utf8)) != limitsSh {
+            try? limitsSh.write(to: limitsScript, atomically: true, encoding: .utf8)
+            chmod(limitsScript.path, 0o755)
+        }
         let cmd = "\"\(script.path)\""
         let events = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "StopFailure",
                       "Notification", "PermissionRequest", "SessionEnd"]
         var hooks: [String: Any] = [:]
         for e in events { hooks[e] = [["hooks": [["type": "command", "command": cmd]]]] }
-        if let d = try? JSONSerialization.data(withJSONObject: ["hooks": hooks], options: [.prettyPrinted, .sortedKeys]) {
+        var all: [String: Any] = ["hooks": hooks]
+        if !userHasStatusLine { all["statusLine"] = ["type": "command", "command": "\"\(limitsScript.path)\"", "padding": 0] }
+        if let d = try? JSONSerialization.data(withJSONObject: all, options: [.prettyPrinted, .sortedKeys]) {
             try? d.write(to: settings, options: .atomic)
         }
         // The Steerify MCP server (this same binary in --mcp mode), for every Claude session Steerify starts.

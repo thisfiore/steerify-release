@@ -41,7 +41,7 @@ enum TopBarDensity: Int, Comparable {
         let lights: CGFloat = 86
         let left = { (d: TopBarDensity) in lights + nameW + S(d == .full ? 172 : 100) }
         let right = { (d: TopBarDensity) in
-            S(d == .minimal ? 120 : 290) + S(100) + S(webBoard ? 80 : 44) + 24
+            S(d == .minimal ? 120 : 290) + S(100) + S(webBoard ? 80 : 44) + S(d == .full ? 104 : 74) + 24   // + the usage chip
         }
         let centre = { (d: TopBarDensity) in (d == .full ? S(176) : S(30)) + (updateReady ? S(90) : 0) }
         // The centre item stays centred, so each side gets half of what it leaves.

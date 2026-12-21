@@ -59,6 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.alphaValue = 0
             w.ignoresMouseEvents = true
         }
+        // Test hook: `--usage-shot <file.png> [max seconds] [--usage-demo]`: the usage chip + panel off screen (PlanUsage.swift).
+        if let i = a.firstIndex(of: "--usage-shot"), i + 1 < a.count {
+            PlanUsage.renderShot(to: a[i + 1], after: (i + 2 < a.count ? Double(a[i + 2]) : nil) ?? 8)
+        }
         if let i = a.firstIndex(of: "--snapshot"), i + 1 < a.count {
             let out = a[i + 1]
             let delay = (i + 2 < a.count ? Double(a[i + 2]) : nil) ?? 6
@@ -256,6 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         SkillInstaller.install()
         SessionHooks.install()          // hooks + this copy's MCP config, before any session (restored ones too) starts
+        MainActor.assumeIsolated { PlanUsage.shared.start() }   // the top bar's Claude usage chip (PlanUsage.swift)
         // Test runs (`--background`) stay out of the Dock and the app switcher.
         NSApp.setActivationPolicy(CommandLine.arguments.contains("--background") ? .accessory : .regular)
         // Test runs (`--background`) must never take focus from what the user is doing.

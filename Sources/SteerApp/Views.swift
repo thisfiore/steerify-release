@@ -133,6 +133,7 @@ struct ContentView: View {
             // request r261123-135229.
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: 8) {
+                    PlanUsageChip(compact: density > .full)   // Claude weekly limit + pace (PlanUsage.swift)
                     BugSquashChip()
                     NextUp(density: density)
                     Button { model.reloadBoard() } label: { Image(systemName: "arrow.clockwise") }.help("Reload board (⌘R)")

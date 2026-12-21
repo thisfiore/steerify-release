@@ -2,6 +2,14 @@
 
 Every Steerify release, newest first. Downloads: https://github.com/thisfiore/steerify-release/releases · with pictures: https://steerify.dev/releases.html
 
+## 0.5.34 · 2026-12-21
+
+### In the app
+
+- **Claude usage in the top bar** — Weekly limit chip, top bar · Pace vs a steady week · Runs out before reset? · Month tokens: Code vs Cowork
+- **Local tests done: card folds, your OK ships it** — Finished local tests fold into one line · Green card when only prod is left · OK · ship it authorises the session · The session that built it hears it
+- **Share a test: relay deployed, failures say why** — Share a test works again · Failure toast names the cause · Release deploys relay changes too
+
 ## 0.5.33 · 2026-12-17
 
 ### In the app

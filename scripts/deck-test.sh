@@ -147,6 +147,20 @@ ok "a blended option you pick leaves the mix" "$(keys '|b=' $A1)" "B"
 ok "↑ goes round to the last option"      "$(keys '^b' $A1)" "A+B"
 ok "B without a pick does nothing"        "$(keys '|b' '{}')" "undefined"
 ok "get_item: pick and mix"               "$(keys '|b' $A1 >/dev/null; mcp get_item '{"ref":"deck:team"}' | sed 's/^ok //' | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const p=JSON.parse(s).pages[0];console.log(p.pick+" + "+p.mix)})')" "A + B"
+# ↩ carries you to the end (request r261221-153522): pick, next page, after the last page Review, ↩ there confirms.
+flow() {
+  echo '{"choices":{},"history":[]}' > $B/decisions.json
+  STEERIFY_WORKSPACES=$T/ws.json STEERIFY_PREFS_SUITE=$SUITE perl -e 'alarm 45; exec @ARGV' "$BIN" --background --project decktest --tab choice --open-deck team 0 --keys "$1" 4.5 --snapshot $T/flow.png 9 >/dev/null 2>&1
+  q '["team-1","team-2","team-3"].map(id=>(d.choices[id]||{}).pick||"-").join(" ")+" · "+((d.choices["deck:team"]||{}).pick||"open")'
+}
+ok "↩ ↩ ↩ picks every page in turn"       "$(flow '===')" "A A A · open"
+ok "↩ on Review confirms the deck"        "$(flow '====')" "A A A · sent"
+ok "↓ ↩ then ↩: the next page, not the same" "$(flow '|==')" "B A - · open"
+# DECK_SHOTS=<folder>: keep pictures of the last page and of Review (for the To test card).
+if [ -n "$DECK_SHOTS" ]; then
+  flow '==' >/dev/null; cp $T/flow.png $DECK_SHOTS/deck-last-page.png
+  flow '===' >/dev/null; cp $T/flow.png $DECK_SHOTS/deck-review.png
+fi
 rm -rf $T/origin.git; git init -q --bare $T/origin.git
 ( cd $T/p && git init -q -b main && git add -A && git -c user.name=t -c user.email=t@t commit -q -m board && git remote add origin $T/origin.git && git push -q origin main ) 2>/dev/null
 phone "$P1"
