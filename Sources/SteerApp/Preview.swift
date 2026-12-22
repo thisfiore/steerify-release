@@ -54,6 +54,8 @@ struct PreviewOverlay: View {
     // Choices whose option pictures are tall (phone shots) open with every option side by side; C toggles.
     @State private var compare: Bool?
     @State private var userMoved = false     // you zoomed / panned this picture yourself: focus leaves it alone
+    /// The last A: a ↩ within half a second of it is a double tap, not the verdict (as in a deck, request r261221-153522).
+    @State private var lastLook = Date.distantPast
 
     private var img: String { state.images[state.index] }
     /// Pins on this picture, minus the one still being written (it shows as the draft).
@@ -96,6 +98,11 @@ struct PreviewOverlay: View {
             spaceNext(); return .handled
         }
         .onKeyPress(.escape) { if draft != nil { finishDraft() } else { close() }; return .handled }
+        // ↩ = the verdict your test answers point to, once every test is answered: A A A A ↩ approves (and ships) an item.
+        .onKeyPress(.return, phases: .down) { _ in
+            if NSApp.keyWindow?.firstResponder is NSText || draft != nil { return .ignored }
+            return enterVerdict() ? .handled : .ignored
+        }
         .onChange(of: draftText) { _, _ in
             guard draft != nil else { return }
             draftTask?.cancel()
@@ -109,7 +116,8 @@ struct PreviewOverlay: View {
             // Typing in a note box (the test note, a pinned note) must never zoom or hide the panel.
             if NSApp.keyWindow?.firstResponder is NSText { return .ignored }
             switch k.characters {
-            // A = Looks right on this picture's test (request r261210-115416): → A → A walks the tests.
+            // A = Looks right on the test you are on, then the next test still open (request r261210-115416, and
+            // r261221-153522: A A A A ↩ answers a whole item without the mouse).
             case "a", "A": if draft == nil, k.modifiers.subtracting(.shift).isEmpty, lookRight() { return .handled } else { return .ignored }
             case "+", "=": setZoom(zoom * 1.25)
             case "-": setZoom(zoom / 1.25)
@@ -636,11 +644,13 @@ struct PreviewOverlay: View {
             NotesForClaude(notes: notes, pick: pick)
             // The verdict is the main call to action: OK full width and large, Refine / Broken smaller under it.
             let ships = pick == nil && board.testPhase(s)?.readyToShip == true   // local done: the OK ships it (TestPhase.swift)
-            verdictButton(s, "ok", (notes.isEmpty ? "✓ OK" : "✓ OK + notes") + (ships ? " · ship it" : ""), Brand.green, pick, large: true, ships: ships)
+            let enter = enterTarget(s)
+            verdictButton(s, "ok", (notes.isEmpty ? "✓ OK" : "✓ OK + notes") + (ships ? " · ship it" : "") + (enter == "ok" ? "  ↩" : ""), Brand.green, pick, large: true, ships: ships)
             HStack(spacing: 6) {
-                verdictButton(s, "refine", "↻ Refine", Brand.amber, pick)
+                verdictButton(s, "refine", "↻ Refine" + (enter == "refine" ? "  ↩" : ""), Brand.amber, pick)
                 verdictButton(s, "broken", "✕ Broken", Brand.red, pick)
             }
+            if pick == nil { keysHint(s, enter: enter, ships: ships) }
             NoteField(placeholder: "Note for Claude (what to change)…", initial: board.shipNote(s), marked: !board.shipNote(s).isEmpty) { board.setShip(s, pick: nil, note: $0) }
             if let r = itemRef {
                 // Optional next steps, set apart from the verdict: full width, one per line.
@@ -662,6 +672,22 @@ struct PreviewOverlay: View {
                 .padding(.top, 8)
             }
         }
+    }
+
+    /// Under the verdict: where the keys take you, so A A A ↩ is never a guess.
+    private func keysHint(_ s: ShipItem, enter: String?, ships: Bool) -> some View {
+        let open = openTests(s)
+        return HStack(spacing: 6) {
+            if let n = open.first {
+                keyCap("A")
+                Text("OK test \(n + 1)" + (s.tests[n].img == nil ? " · \(s.tests[n].label)" : "") + " · \(open.count) left")
+                    .lineLimit(1)
+            } else if let enter {
+                keyCap("↩")
+                Text(enter == "refine" ? "Refine: a test is marked" : ships ? "OK · ship it" : "OK")
+            }
+        }
+        .font(.system(size: S(11.5))).foregroundStyle(Brand.mute)
     }
 
     private func verdictButton(_ s: ShipItem, _ k: String, _ title: String, _ c: Color, _ pick: String?, large: Bool = false, ships: Bool = false) -> some View {
@@ -775,11 +801,50 @@ struct PreviewOverlay: View {
     }
 
     private func step(_ d: Int) { if state.images.indices.contains(state.index + d) { state.index += d } }
-    /// A: toggles Looks right on the test this picture belongs to, like a click on the button. False when it is no test.
+    /// Tests still to answer (neither OK nor To refine), in order; a prod test waits for the release.
+    private func openTests(_ s: ShipItem) -> [Int] {
+        let fb = board.testFeedback(s), refs = board.testRefines(s)
+        return s.tests.indices.filter { fb[$0]?.ok != true && !refs.contains($0) && !(s.tests[$0].prod && s.status != "live") }
+    }
+    /// A: Looks right on this picture's test, else on the first test still open (a test run has no picture: it is
+    /// answered in turn), then on to the picture of the next open test. One A per test, never a toggle: the
+    /// button on the panel takes an OK back. False when it is no test item.
     private func lookRight() -> Bool {
-        guard let s = ship, let i = s.tests.firstIndex(where: { $0.img == img }) else { return false }
-        if s.tests[i].prod && s.status != "live" { return false }   // a prod test waits for the release
-        board.setTest(s, index: i, ok: board.testFeedback(s)[i]?.ok != true)
+        guard let s = ship, !s.tests.isEmpty else { return false }
+        let open = openTests(s)
+        let here = s.tests.firstIndex { $0.img == img }.flatMap { open.contains($0) ? $0 : nil }
+        guard let i = here ?? open.first else {
+            model.showToast(board.shipPick(s) == nil ? "Every test is answered · ↩ for your verdict" : "Every test is answered")
+            return true
+        }
+        board.setTest(s, index: i, ok: true)
+        lastLook = Date()
+        let rest = open.filter { $0 != i }
+        if let n = rest.first(where: { $0 > i }) ?? rest.first, let p = s.tests[n].img, let k = state.images.firstIndex(of: p), k != state.index {
+            let ref = state.ref
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if state.ref == ref { state.index = k } }
+        }
+        return true
+    }
+    /// What ↩ presses on a test item: nil while a test is still open or the verdict is given.
+    private func enterTarget(_ s: ShipItem) -> String? {
+        guard board.shipPick(s) == nil, openTests(s).isEmpty else { return nil }
+        return board.testRefines(s).isEmpty ? "ok" : "refine"
+    }
+    /// ↩: the verdict the tests point to (OK, OK · ship it when the local tests are done, Refine when one is marked),
+    /// as a click on that button. A test still open: ↩ goes to it instead.
+    private func enterVerdict() -> Bool {
+        guard let s = ship, !s.tests.isEmpty, board.shipPick(s) == nil else { return false }
+        if Date().timeIntervalSince(lastLook) < 0.5 { return true }
+        guard let k = enterTarget(s) else {
+            if let n = openTests(s).first {
+                if let p = s.tests[n].img, let i = state.images.firstIndex(of: p) { state.index = i }
+                model.showToast("Test \(n + 1) is still open · A if it looks right")
+            }
+            return true
+        }
+        if k == "ok", board.testPhase(s)?.readyToShip == true { close(); model.authoriseShip(s, in: board.project) }
+        else { board.setShip(s, pick: k) }
         return true
     }
     private func setZoom(_ z: CGFloat) { userMoved = true; zoom = min(max(z, 0.5), 8); baseZoom = zoom }

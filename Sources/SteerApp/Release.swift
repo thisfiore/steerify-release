@@ -248,7 +248,8 @@ struct ReleaseScreen: View {
                             .font(.system(size: S(11))).foregroundStyle(Brand.mute).lineLimit(1)
                     }
                     Spacer()
-                    if let c = model.shipCheck(s, in: project), !c.live {
+                    // Cache only: a view never waits on git (the views check froze here, 22 Dec); loadGit fills it.
+                    if let c = model.shipCheck(s, in: project, cachedOnly: true), !c.live {
                         Text(c.why).font(.system(size: S(10.5))).foregroundStyle(Brand.amber).lineLimit(1).frame(maxWidth: S(220), alignment: .trailing)
                     }
                     Button("Mark live") {
@@ -553,7 +554,8 @@ extension AppModel {
     }
 
     /// Why an approved item is (not yet) shipped, per repo it touches. nil = cannot tell (no repo in the release setup).
-    func shipCheck(_ s: ShipItem, in p: Project) -> (live: Bool, why: String)? {
+    /// cachedOnly: never run git (views call it while they draw); a repo not read yet = cannot tell.
+    func shipCheck(_ s: ShipItem, in p: Project, cachedOnly: Bool = false) -> (live: Bool, why: String)? {
         guard let cfg = p.release else { return nil }
         var repos = s.repos.compactMap { p.resolveRepo($0) }.filter { cfg.repos[$0.name] != nil }
         if repos.isEmpty, cfg.repos.count == 1, let only = p.repos.first(where: { cfg.repos[$0.name] != nil }) { repos = [only] }
@@ -562,7 +564,8 @@ extension AppModel {
         var reasons: [String] = []
         for r in Array(Set(repos)) {
             let rc = cfg.repos[r.name]!
-            let st = gitCache[r.path] ?? Git.state(r, releaseBranch: rc.branch, ignoring: URL(fileURLWithPath: p.boardDir).standardizedFileURL.path)
+            if cachedOnly && gitCache[r.path] == nil && rc.liveCheck == nil { return nil }
+            let st = gitCache[r.path] ?? (cachedOnly ? nil : Git.state(r, releaseBranch: rc.branch, ignoring: URL(fileURLWithPath: p.boardDir).standardizedFileURL.path))
             if let st { gitCache[r.path] = st }
             if rc.liveCheck != nil {
                 // Deployed apps: the running version must be at or after this delivery.

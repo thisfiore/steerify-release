@@ -2,6 +2,13 @@
 
 Every Steerify release, newest first. Downloads: https://github.com/thisfiore/steerify-release/releases · with pictures: https://steerify.dev/releases.html
 
+## 0.5.35 · 2026-12-22
+
+### In the app
+
+- **Deck: ↩ carries you to Review and Confirm** — ↩ picks and goes to the next page · After the last page: Review · ↩ on Review confirms · Review shown as the last step
+- **To test full screen: A A A A ↩** — A: test OK, next test · ↩: OK, or OK · ship it · Refine when a test is marked · Hint says what's left
+
 ## 0.5.34 · 2026-12-21
 
 ### In the app
