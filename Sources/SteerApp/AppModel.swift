@@ -172,6 +172,7 @@ final class AppModel: ObservableObject {
         startPhoneInbox()
         startGitHubInbox()
         startRelay()
+        TestMac.shared.start(self)
         startBoardPublish()
         startBoardGuard()
         UserActivity.start()
@@ -482,6 +483,9 @@ final class AppModel: ObservableObject {
             newSession(.claude)
         case "open":       // steerify://open?project=sb&item=choice:<id> → that item on the board
             if let ref = q["item"] ?? q["ref"], !ref.isEmpty { focusItem(projectId: pid, ref: ref) }
+        case "settings":   // steerify://settings?pane=testmac → Settings on that page
+            if let pane = q["pane"].flatMap(SettingsView.Pane.init(rawValue:)) { Prefs.store.set(pane.rawValue, forKey: "settingsPane") }
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         case "case":       // steerify://case?project=steerify&id=<case>&build=dev|prod → Steerify Lab reset to that case (TestLab.swift)
             openCase(projectId: pid, caseId: q["id"] ?? "", build: q["build"], url: url)
         case "usage":      // steerify://usage?project=steerify → the Claude usage panel under the top bar's chip (PlanUsage.swift)

@@ -347,6 +347,7 @@ struct BigSessionCard: View {
                 Text(stateLine(outlook, turn)).font(.system(size: S(11))).foregroundStyle(you ? Brand.amber : Brand.blue).lineLimit(1).fixedSize()
             }
             if let step { StepStrip(step: step) }
+            TestJobRow(session: session)
             if let now = nowLine(outlook, turn) {
                 Text(now).font(.system(size: S(12.5))).foregroundStyle(Brand.ink).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }

@@ -56,13 +56,13 @@
     // MARKETING LINKS — DO NOT REMOVE (they are in emails and posts already sent; see .steerify/README.md).
     //   steerify.dev/?teaser  (or #teaser)   plays the hero film on arrival          ← sent on 20 Nov 2026
     //   steerify.dev/?v=<name>               plays that film: fast-cut, battle, deciding, in-sync, never-lost, high-score
-    //   steerify.dev/?v=why-pro | why-simple | getting-started   go to the long videos on tutorial.html
+    //   steerify.dev/?v=why-pro | why-simple | getting-started | live-session   go to the long videos on tutorial.html
     // Browsers may block sound that starts by itself: then the hero stays on its silent preview under PLAY VIDEO.
     // Redesigning the landing? Keep these working, whatever the player becomes. Check: node scripts/check-video-links.mjs
     const q = new URLSearchParams(location.search);
     const want = q.get('v') || (q.has('teaser') || location.hash === '#teaser' ? list[0].name : '');
     if (want) {
-      const long = { 'getting-started': 'start', 'why-simple': 'why-simple', 'why-pro': 'why-pro' };
+      const long = { 'getting-started': 'start', 'why-simple': 'why-simple', 'why-pro': 'why-pro', 'live-session': 'live' };
       if (long[want]) { location.replace('tutorial.html#' + long[want]); return; }
       const i = Math.max(0, list.findIndex((x) => x.name === want));
       // Arrive on the player and stay on it while the page above still loads and grows; the visitor's first move ends that.

@@ -44,7 +44,7 @@ Board folder files (plain JSON, never reformat them; keep their indentation; sta
 
 Sessions started by Steerify have an MCP server named **steerify**. Prefer its tools over editing board files:
 `board_summary`, `get_item` (verdict, notes, pinned picture notes), `deliver` (To test), `ask_choice`, `ask_deck` (several topics of one feature as one deck),
-`add_mockup`, `set_roadmap_status`, `set_roadmap_kind`, `set_release_config`, `set_environments`, `feedback_setup` (the Feedback standard: inbox, brand, public chapters), `add_roadmap_item`, `add_chapter`, `add_task`, `finish_task`, `update_request`, `move_request` (a request filed in the wrong project goes to the one it is about), `add_request` (file a request for later, e.g. what came out of a discussion), and `notify` (a toast in the user's Steerify window, with a jump to the
+`add_mockup`, `test_on_mac` (a test that needs windows, clicks, screenshots or a film: it runs on the user's Test Mac), `set_roadmap_status`, `set_roadmap_kind`, `set_release_config`, `set_environments`, `feedback_setup` (the Feedback standard: inbox, brand, public chapters), `add_roadmap_item`, `add_chapter`, `add_task`, `finish_task`, `update_request`, `move_request` (a request filed in the wrong project goes to the one it is about), `add_request` (file a request for later, e.g. what came out of a discussion), and `notify` (a toast in the user's Steerify window, with a jump to the
 item). The app updates at once. After delivering or adding a choice, `notify` the user in one short line.
 Without the MCP (a plain terminal), edit the files as described below.
 
@@ -269,6 +269,16 @@ browser): the user flips screens, devices, dark/light and versions, pins notes o
    **UI work follows the design system** when the project has one: read `DESIGN.md` and the gallery first, build with
    its tokens and components; a missing one goes into `design/` first (as above), then the code. Say in `tested[]`
    which components you used and which are new.
+   **Windows, clicks, screenshots, films → the Test Mac.** Anything that would open a window over the user's work goes there
+   with `test_on_mac` (title, 2–8 steps with what should be seen, `how` = exact build / start commands, `film` when a
+   recording is wanted). Commit the feature first, or name its uncommitted `files`; the answer says what was left out.
+   Steerify merges it with the other features in test on the **testing branch** (`release.testing` in `steerify.json`:
+   together on `testing`, or one by one on `steer-test/<feature>`) and pushes it; never check out, commit to or push that
+   branch yourself. The call returns at once: go on or end the turn, the result (`result.json` + a picture per step) is
+   typed into this session. Tests without windows (unit tests, builds, headless renders) stay here.
+   **No Test Mac, or it is off** (the tool or Steerify says so): test here in the background, invisible or off screen first; a
+   window that must open stays behind the user's windows, never in front, never focused. What can't be done that way
+   goes in `issues[]`.
 4. **Deliver** with `deliver.mjs`: honest `tested[]`, one direct link per test (the exact page / record / item under test, opened on the state to check: never a home page, a bare `steerify://` or a repo front page; `deliver` refuses those and 404s), screenshots taken after testing,
    known `issues[]`. **Two tests per feature:** a local test the user tries now, and a prod test (`"when": "prod"`,
    the live address, what to check) that stays locked until the item is live and then comes back to To test; when there

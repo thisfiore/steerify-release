@@ -288,14 +288,20 @@ extension Level { var article: String { "a" } }
 /// First launch: the picker on a scrim, until the person answers (or presses Later: asked again next launch).
 struct LevelSheet: View {
     @EnvironmentObject var model: AppModel
+    @State private var roleChosen = TestMac.roleChosen
     var body: some View {
         ZStack {
             Color.black.opacity(0.6).ignoresSafeArea()
+            if !roleChosen {
+                // A Test Mac has nobody to ask about: no level, no first project.
+                MacRoleSheet { r in roleChosen = true; if r == .station { model.levelOpen = false } }
+            } else {
             LevelPicker(onDone: { model.levelOpen = false }, onLater: { model.levelOpen = false })
             .padding(S(22))
             .frame(width: S(900))
             .background(RoundedRectangle(cornerRadius: 24).fill(Brand.bg))
             .overlay(RoundedRectangle(cornerRadius: 24).stroke(Brand.line2))
+            }
         }
     }
 }

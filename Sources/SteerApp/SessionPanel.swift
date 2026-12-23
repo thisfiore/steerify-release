@@ -212,6 +212,7 @@ struct SessionChip2: View {
                         .font(.system(size: S(10))).foregroundStyle(subtitleColor(outlook, turn))
                         .lineLimit(vertical && outlook?.isDone == false ? 3 : 1).fixedSize(horizontal: false, vertical: true)
                 }
+                if vertical && !compact { TestJobRow(session: session, narrow: true).padding(.top, 3) }
                 ProcessFlag(session: session)
                 PingFlag(session: session, vertical: vertical)
             }

@@ -2,6 +2,12 @@
 
 Every Steerify release, newest first. Downloads: https://github.com/thisfiore/steerify-release/releases · with pictures: https://steerify.dev/releases.html
 
+## 0.5.36 · 2026-12-23
+
+### In the app
+
+- **Test Mac: a second Mac runs the tests** — Pair a second Mac by code · Window tests run there · Follow live, stop, run here · Testing branch merges your features
+
 ## 0.5.35 · 2026-12-22
 
 ### In the app

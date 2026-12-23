@@ -102,6 +102,8 @@ struct ContentView: View {
         .folderDropTarget()       // folders dropped on the window become projects (FolderDrop.swift)
         .overlay { if model.recipesOpen { RecipeGallery() } }
         .overlay { if model.levelOpen { LevelSheet() } }
+        .overlay { TestMacBig() }
+        .overlay(alignment: .bottomTrailing) { TestMacCountdown().padding(Brand.canvasGap + 16) }
         .overlay { AppFeedbackHost() }      // Report a bug / Ask for a feature (AppFeedback.swift)
         .overlay { BugSquashHost() }        // your users' bugs, fixed in one go (BugSquash.swift)
         .overlay { ResumeInterruptedHost() }   // sessions stopped by the last quit (Interrupted.swift)
@@ -134,6 +136,7 @@ struct ContentView: View {
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: 8) {
                     PlanUsageChip(compact: density > .full)   // Claude weekly limit + pace (PlanUsage.swift)
+                    TestMacChip(compact: density > .full)     // the second Mac that runs the tests (TestMac.swift)
                     BugSquashChip()
                     NextUp(density: density)
                     Button { model.reloadBoard() } label: { Image(systemName: "arrow.clockwise") }.help("Reload board (⌘R)")

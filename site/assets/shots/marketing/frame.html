@@ -18,7 +18,7 @@ h1 em{font:italic 400 66px/1 "Instrument Serif",serif;color:var(--cream);letter-
 .brand img{width:44px;height:44px;border-radius:11px}
 .brand span{font:500 15px "Inter Tight";color:var(--mute);letter-spacing:0;margin-left:6px}
 .mac{position:absolute;border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px #ffffff1f,0 50px 120px -30px #000,0 30px 60px -30px #ffb02033}
-.mac img{display:block;width:100%}
+.mac img{display:block}
 .phone{position:absolute;border-radius:62px;padding:13px;background:linear-gradient(145deg,#3b3d42,#151619 40%,#2a2c30);
   box-shadow:0 0 0 1.5px #5a5d63,0 60px 120px -30px #000,0 0 0 9px #0c0d0f inset}
 .phone .scr{position:relative;border-radius:50px;overflow:hidden;background:#000}
@@ -30,22 +30,41 @@ h1 em{font:italic 400 66px/1 "Instrument Serif",serif;color:var(--cream);letter-
 <div class="brand"><img src="../../icons/icon-256.png">Steerify<span>steerify.dev</span></div>
 <div id="stage"></div>
 <script>
-// m = Mac shot, p = phone shots; layouts: mp (Mac + phone), m (Mac only, wide), pp (two phones)
+// m = Mac picture (a demo shot, or a file under shots/ with its extension), p = phone shots; layouts: m + p, m only, two phones.
+// cut = [x, y, w, h] of the Mac picture to show (0–1): the window's main area, without the empty session column.
+const MAIN = [0, 0, 0.69, 0.9];
 const C = {
-  hero:     { eb: 'Mac + iPhone', h: 'Steer Claude Code <em>from a board.</em>', s: 'Claude builds. You review, pick and ask: at your desk or on the sofa.', m: 'demo-nonna/ready', p: ['demo-nonna/iphone/ready'] },
-  decide:   { eb: 'Choices', h: 'Decide by <em>looking,</em> not reading.', s: 'Every open question comes with pictures of each option. Tap the one you want.', m: 'demo-nonna/choices', p: ['demo-nonna/iphone/choice'] },
-  test:     { eb: 'To test', h: 'See what Claude built. <em>Say if it’s right.</em>', s: 'One picture per check, opened on the right page. OK, refine or broken.', m: 'demo-nonna/test-preview', p: ['demo-nonna/iphone/test'] },
-  mark:     { eb: 'Requests', h: 'Point at <em>the problem.</em>', s: 'Drop a pin on a screenshot and say what is off. Claude gets the spot and the words.', m: 'demo/request-mark' },
+  hero:     { eb: 'The easy way to run Claude Code', h: 'Steer Claude <em>with 1 click.</em>', s: 'Over many projects and a dozen sessions. Claude builds; you pick, look and say OK.', m: 'demo-nonna/ready', cut: MAIN, p: ['demo-nonna/iphone/ready'] },
+  decide:   { eb: 'Tap 1 · Pick', h: 'Claude asks <em>with pictures.</em>', s: 'One picture per option. Pick one, or blend two with a note.', m: 'demo-nonna/choices', cut: [0, 0, 0.69, 1], p: ['demo-nonna/iphone/choice'] },
+  test:     { eb: 'Tap 2 · Look', h: 'Work comes back <em>as pictures.</em>', s: 'One test, one picture, one line to check. Not right? Refine.', m: 'demo-nonna/test-preview', p: ['demo-nonna/iphone/test'] },
+  ship:     { eb: 'Tap 3 · OK', h: 'OK sends it <em>to the release.</em>', s: 'The session commits, pushes and deploys. You see it go live.', m: 'demo/ship', cut: [0, 0, 0.5, 0.8] },
+  sessions: { eb: 'Many sessions, no chaos', h: 'A dozen sessions. <em>You see your turn.</em>', s: 'Every Claude Code session as a card. The ones waiting on you come first, in amber.', m: 'crops/tour-build.jpg', p: ['demo/iphone/sessions'] },
+  mark:     { eb: 'Requests', h: 'Point at <em>the problem.</em>', s: 'Drop a pin on a screenshot and say what is off. Claude gets the spot and the words.', m: 'demo/request-mark', cut: [0.27, 0.075, 0.46, 0.915] },
   voice:    { eb: 'On your iPhone', h: 'Say it. <em>Steerify files it.</em>', s: 'Hold the mic, talk, done. It picks the kind and the chapter for you.', p: ['demo-nonna/iphone/request', 'demo/iphone/request'] },
-  roadmap:  { eb: 'Roadmap', h: 'Chapters, <em>not tickets.</em>', s: 'Each chapter has a goal and a few key results. You see what moves and what waits.', m: 'demo/roadmap', p: ['demo-nonna/iphone/roadmap'] },
-  sessions: { eb: 'Sessions', h: 'Every Claude session <em>on its item.</em>', s: 'Whose turn it is, what is running, what is done. Tap one to pick it up.', m: 'demo/sessions', p: ['demo/iphone/sessions'] },
+  roadmap:  { eb: 'Roadmap', h: 'Chapters, <em>not tickets.</em>', s: 'Each chapter has a goal and a few key results. You see what moves and what waits.', m: 'demo/roadmap', cut: MAIN, p: ['demo-nonna/iphone/roadmap'] },
   phone:    { eb: 'Real tests', h: 'Check the phone layout <em>too.</em>', s: 'Deliveries show what you would see, on a laptop and on a phone.', m: 'demo-nonna/test-phone' },
 };
 const id = new URLSearchParams(location.search).get('case') || 'hero', c = C[id];
 eb.textContent = c.eb; h.innerHTML = c.h; s.textContent = c.s;
-const mac = (x, y, w) => `<div class="mac" style="left:${x}px;top:${y}px;width:${w}px"><img src="../${c.m}.png"></div>`;
-const phone = (src, x, y, w, r = 0) => `<div class="phone" style="left:${x}px;top:${y}px;width:${w}px;transform:rotate(${r}deg)"><div class="scr"><img src="../${src}.png"></div></div>`;
-stage.innerHTML = c.m && c.p ? mac(600, 110, 1080) + phone(c.p[0], 560, 300, 300)
-  : c.m ? mac(560, 150, 1120)
-  : phone(c.p[0], 680, 70, 380, -3) + phone(c.p[1], 1110, 130, 380, 3);
+const src = (f) => '../' + f + (/\.\w+$/.test(f) ? '' : '.png');
+const phone = (f, x, y, w, r = 0) => `<div class="phone" style="left:${x}px;top:${y}px;width:${w}px;transform:rotate(${r}deg)"><div class="scr"><img src="${src(f)}"></div></div>`;
+// The Mac picture, cut and fitted into a box (right = keep its right edge at the box's right); a phone stands at its left edge.
+function mac(bx, by, bw, bh, right, ph) {
+  const im = new Image(); im.src = src(c.m);
+  im.onload = () => {
+    const [x, y, w, hh] = c.cut || [0, 0, 1, 1], nw = im.naturalWidth, nh = im.naturalHeight;
+    const k = Math.min(bw / (nw * w), bh / (nh * hh)), W = nw * w * k, H = nh * hh * k;
+    const el = document.createElement('div'); el.className = 'mac';
+    const L = W < bw ? (right ? bx + bw - W : bx + (bw - W) / 2) : bx;
+    // below the copy, and small enough to end above the frame's bottom (a phone is 2.17× as tall as wide)
+    const pt = Math.max(330, document.querySelector('.copy').getBoundingClientRect().bottom + 36), pw = Math.min(300, (975 - pt) / 2.17 - 12);
+    if (ph) stage.insertAdjacentHTML('beforeend', phone(ph, Math.max(470, L - 220), pt, pw));
+    Object.assign(el.style, { left: L + 'px', top: by + (bh - H) / 2 + 'px', width: W + 'px', height: H + 'px' });
+    Object.assign(im.style, { width: nw * k + 'px', maxWidth: 'none', marginLeft: -nw * x * k + 'px', marginTop: -nh * y * k + 'px' });
+    el.appendChild(im); stage.prepend(el);
+  };
+}
+if (c.m && c.p) mac(700, 90, 860, 780, true, c.p[0]);
+else if (c.m) mac(580, 100, 1100, 800);
+else stage.innerHTML = phone(c.p[0], 680, 70, 380, -3) + phone(c.p[1], 1110, 130, 380, 3);
 </script></body></html>

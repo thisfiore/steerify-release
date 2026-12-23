@@ -2,8 +2,8 @@
   <img src="site/assets/icons/icon-256.png" width="96" height="96" alt="Steerify">
 </p>
 <h1 align="center">Steerify</h1>
-<p align="center"><b>You decide. Claude builds.</b><br>
-A native Mac app for steering <a href="https://claude.com/claude-code">Claude Code</a> across your projects.</p>
+<p align="center"><b>Steer Claude with 1 click.</b><br>
+The easy way to run <a href="https://claude.com/claude-code">Claude Code</a>: a native Mac app for many projects and a dozen sessions.</p>
 
 <p align="center">
   <a href="https://github.com/thisfiore/steerify-release/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/thisfiore/steerify-release?include_prereleases&label=release&color=ffb020"></a>
@@ -19,7 +19,8 @@ A native Mac app for steering <a href="https://claude.com/claude-code">Claude Co
   <a href="https://github.com/thisfiore/steerify-release/issues/new?template=feature.yml">Suggest a feature</a>
 </p>
 
-<p align="center"><img src="docs/img/hero.gif" width="820" alt="The loop: you say, you pick, Claude builds, you look, shipped"></p>
+<p align="center"><img src="docs/img/loop.gif" width="820" alt="The real app runs the loop on three projects at once: request, choose, build, refine, test, ship, and again. Every step you own is one click."></p>
+<p align="center">Request → choose → build → test → ship, on several projects at once. Every step you own is one click.</p>
 
 ## The problem
 
@@ -29,14 +30,30 @@ Nine Claude sessions open. Fine, nineteen. Okay, ninety-nine. Three of them are 
 
 Steerify puts every session on a roadmap item and shows you the ones that need you.
 
-## Deciding is the whole job
+## Three taps, always the same
+
+Whatever Claude is doing, it asks you the same way. A choice is a picture to pick. Finished work is a picture to look at. Done is one OK.
+
+<table>
+  <tr>
+    <td width="33%"><img src="site/assets/shots/crops/tap-pick.jpg" alt="A choice: the option as a picture, one button to choose it"><br><b>Pick.</b> Claude asks with pictures, one per option. Pick one, or blend two with a note.</td>
+    <td width="33%"><img src="site/assets/shots/crops/tap-look.jpg" alt="A test: the picture, Looks right or To refine"><br><b>Look.</b> Work comes back as pictures. One test, one picture, one line to check. Not right? Refine.</td>
+    <td width="33%"><img src="site/assets/shots/crops/tap-ok.jpg" alt="The release: the app is out"><br><b>OK.</b> It goes to the release. The session commits, pushes and deploys.</td>
+  </tr>
+</table>
+
+## Many sessions, no chaos
+
+A dozen sessions, you only see your turn. Every Claude Code session on every project is a card: who works, what each one touches, who waits on you. The ones that need you come first, in amber.
+
+<p align="center"><img src="docs/img/sessions.gif" width="820" alt="The sessions grid, recorded: seven Claude Code sessions as cards, two waiting on you, four working, one idle"></p>
+
+## Why it stays easy
 
 Claude never builds on a guess. It asks on the board first, one picture per option, and you answer in seconds:
 pick one, blend two with a note, write your own, or park it. Your answers start the build.
 
 <p align="center"><img src="docs/img/decide.gif" width="820" alt="A choice with three mockups: pick B, blend in A, add a note, done, build"></p>
-
-## How it works
 
 <table>
   <tr>
@@ -49,38 +66,34 @@ pick one, blend two with a note, write your own, or park it. Your answers start 
   </tr>
 </table>
 
-And this is the real app, on the demo project that comes with it:
+All the ideas behind it, each beside its real screen: [steerify.dev/features.html](https://steerify.dev/features.html).
 
-<p align="center"><img src="site/assets/shots/marketing/web/hero.jpg" width="820" alt="Steerify on the Mac and on the iPhone, the same board on both"><br><b>Mac + iPhone.</b> The same board on both. Claude builds on the Mac; you review, pick and ask from anywhere.</p>
+## The real app
 
-<p align="center"><img src="site/assets/shots/demo/web/choice-making.jpg" width="820" alt="A choice opened full screen: the option as a picture, one button to choose it"><br><b>Decide.</b> A choice, full screen. The option is a picture; one button chooses it.</p>
+On the demo projects that come with it (Tiny Todo and Nonna Says), on the Mac and the iPhone.
+
+<p align="center"><img src="site/assets/shots/marketing/web/hero.jpg" width="820" alt="Steerify on the Mac and on the iPhone, the same board on both"></p>
 
 <table>
   <tr>
-    <td width="50%"><img src="site/assets/shots/demo/web/test-preview.jpg" alt="Look"><br><b>Look.</b> One test, one picture. Mark it right, then OK, Refine or Broken.</td>
-    <td width="50%"><img src="site/assets/shots/demo/web/test.jpg" alt="To test"><br><b>To test.</b> Every delivery with its tests, a picture for each one.</td>
+    <td width="50%"><img src="site/assets/shots/marketing/web/decide.jpg" alt="A choice on the Mac and on the iPhone: each option is a picture"></td>
+    <td width="50%"><img src="site/assets/shots/marketing/web/test.jpg" alt="A test opened full size, with Looks right, OK, Refine and Broken"></td>
   </tr>
   <tr>
-    <td width="50%"><img src="site/assets/shots/demo/web/roadmap.jpg" alt="Roadmap"><br><b>Roadmap.</b> Chapters, feature chips, pictures on each item, a Start on every line. Star up to 3 chapters to keep them in focus.</td>
-    <td width="50%"><img src="site/assets/shots/demo/web/choices.jpg" alt="Choices"><br><b>Choices.</b> Each option as a picture, with its pros and cons. Save your pick, ask for more options, or share a link for a second opinion.</td>
+    <td><img src="site/assets/shots/marketing/web/ship.jpg" alt="The Release tab: App v0.5.13 is out"></td>
+    <td><img src="site/assets/shots/marketing/web/sessions.jpg" alt="The sessions grid on the Mac, your turn on the iPhone"></td>
   </tr>
   <tr>
-    <td width="50%"><img src="site/assets/shots/demo/web/tasks.jpg" alt="Tasks"><br><b>Tasks.</b> Work that isn't code (a tutorial, a weekly report), once or on a schedule. Every run ends with a result you OK or send back.</td>
-    <td width="50%"><img src="site/assets/shots/demo/web/sessions.jpg" alt="Sessions"><br><b>Sessions.</b> Each session on its item, whose turn it is at a glance. Ready shows where you left off.</td>
+    <td><img src="site/assets/shots/marketing/web/mark.jpg" alt="A request: numbered marks on a screenshot and one sentence"></td>
+    <td><img src="site/assets/shots/marketing/web/roadmap.jpg" alt="The roadmap: chapters with key results, on the Mac and the iPhone"></td>
   </tr>
   <tr>
-    <td width="50%"><img src="site/assets/shots/demo/web/request-mark.jpg" alt="Request"><br><b>Request.</b> Mark the picture, say what's wrong. Steerify files it as a fix, a feature or a task.</td>
-    <td width="50%"><img src="site/assets/shots/demo/web/search.jpg" alt="Search"><br><b>Search.</b> One search across sessions, choices, roadmap and requests.</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="site/assets/shots/demo/web/ship.jpg" alt="Ship"><br><b>Ship.</b> Release by product: the Mac app, the site, the iPhone. One button each; fireworks when it's out.</td>
-    <td width="50%"><img src="site/assets/shots/demo/web/level.jpg" alt="Your level"><br><b>Your level.</b> Beginner, Semi-nerd or Full nerd. Steerify and Claude talk to you the way you work.</td>
+    <td><img src="site/assets/shots/marketing/web/phone.jpg" alt="A delivery tested at phone width"></td>
+    <td><img src="site/assets/shots/marketing/web/voice.jpg" alt="Two iPhones with a new request said out loud, each sorted as a refinement and filed under a chapter"></td>
   </tr>
 </table>
 
-On your iPhone (private beta): say a request out loud, Steerify files it.
-
-<p align="center"><img src="site/assets/shots/marketing/web/voice.jpg" width="820" alt="Two iPhones with a new request said out loud, each sorted as a refinement and filed under a chapter"></p>
+On your iPhone (private beta): review, pick and ask from anywhere. Say a request out loud and Steerify files it.
 
 ## Install
 
@@ -108,6 +121,7 @@ Early builds are not notarized by Apple yet: the first time, open the app from S
 - **Your board lives in your repo.** Plain JSON files in a workspace folder, described in [`docs/FORMAT.md`](docs/FORMAT.md). Delete Steerify and it is all still yours.
 - **A Claude Code skill does the talking.** Steerify installs [`skills/steerify`](skills/steerify/SKILL.md), the loop every session follows: read the item, ask choices on the board, deliver to To test, read verdicts, release.
 - **Three ways to use git,** per project: on main, a worktree per feature, or a branch with a pull request that your OK merges.
+- **A Test Mac, if you have a second one.** Pair it with a code: tests that open windows, screenshots and films run there, on a testing branch that merges every feature in test. `scripts/test-mac-test.sh` checks it with two copies on one Mac.
 - **Release by product.** One card per thing you ship (Mac app, website, iPhone app) with its live version. Ship one: it shows shipping, then live.
 - **Your dev servers, under the sessions.** Processes from `steerify.json` sit under the session list: start, stop, restart, read the logs.
 - **The small jobs stay on your Mac.** Session summaries, request sorting and screenshot checks use Apple Intelligence on-device, when it is turned on. Claude Code still does the building.
@@ -123,7 +137,7 @@ scripts/bundle.sh --dmg                   # → build/release/Steerify.app (only
 open "build/Steerify Dev.app"
 ```
 
-The landing page ([steerify.dev](https://steerify.dev)) is in `site/`. The pictures in this README are rendered from it with `node scripts/readme-art.mjs`.
+The landing page ([steerify.dev](https://steerify.dev)) is in `site/`. The pictures in this README come from it: the pixel scenes with `node scripts/readme-art.mjs`, the loop and the sessions grid with `node scripts/readme-clips.mjs`, the framed app pictures with `scripts/marketing-shots.sh` (after `scripts/demo-shots.sh` and `scripts/ios-shots.sh`).
 
 ## Feedback
 

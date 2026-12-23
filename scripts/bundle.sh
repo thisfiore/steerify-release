@@ -106,6 +106,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>SUEnableAutomaticChecks</key><true/>
   <key>SUAutomaticallyUpdate</key><true/>
   <key>SUScheduledCheckInterval</key><integer>14400</integer>
+  <key>NSLocalNetworkUsageDescription</key><string>Steerify finds and talks to your Test Mac on this network.</string>
+  <key>NSBonjourServices</key><array><string>_steerify-pair._tcp</string><string>_steerify-test._tcp</string></array>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
 PLIST

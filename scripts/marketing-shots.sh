@@ -6,7 +6,7 @@ set -e
 ROOT=${0:A:h:h}
 DIR=$ROOT/site/assets/shots/marketing
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-CASES=($@); (( $#CASES )) || CASES=(hero decide test mark voice roadmap sessions phone)
+CASES=($@); (( $#CASES )) || CASES=(hero decide test ship sessions mark voice roadmap phone)
 PROFILE=$(mktemp -d)
 mkdir -p $DIR/web
 for c in $CASES; do

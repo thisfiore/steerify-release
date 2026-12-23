@@ -317,6 +317,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum SteerifyMain {
     static func main() {
         if CommandLine.arguments.contains("--mcp") { SteerifyMCP.run() }
+        // `--testmac-check` / `--testmac-side <desk|station>`: scripts/test-mac-test.sh (TestMacCheck.swift).
+        if CommandLine.arguments.contains("--testmac-check") { TestMacCheck.run() }
+        if let i = CommandLine.arguments.firstIndex(of: "--testmac-side"), i + 1 < CommandLine.arguments.count {
+            MainActor.assumeIsolated { TestMacCheck.side(CommandLine.arguments[i + 1]) }
+        }
         // `--setup-digest <folder> <board>`: print the fast setup's brief for a folder (scripts/setup-time.sh times it).
         if let i = CommandLine.arguments.firstIndex(of: "--setup-digest"), i + 2 < CommandLine.arguments.count {
             let dir = CommandLine.arguments[i + 1], board = CommandLine.arguments[i + 2]
@@ -659,6 +664,22 @@ struct SteerApp: App {
         }
         if let i = a.firstIndex(of: "--focus"), i + 1 < a.count, let p = m.project {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { m.openCombo(projectId: p.id, ref: a[i + 1], startNew: false) }
+        }
+        // Test hook: `--testmac-demo <code|nearby|station|live|away>`: the Test Mac screens with sample data;
+        // `--station-shot <file.png>`: the test station, rendered off screen, then quit.
+        if let i = a.firstIndex(of: "--testmac-demo"), i + 1 < a.count {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { TestMac.shared.demo(a[i + 1], model: m) }
+        }
+        // `--testmac-panel-shot <file.png>`: the chip and its live panel, the same way.
+        for (flag, view, scale) in [("--station-shot", AnyView(StationView().frame(width: 1440, height: 900)), 2.0),
+                                    ("--testmac-panel-shot", AnyView(VStack(alignment: .trailing, spacing: 8) { TestMacChip(); TestMacPanel().clipShape(RoundedRectangle(cornerRadius: 12)) }.padding(20).background(Brand.canvas)), 4.0)] {
+            guard let i = a.firstIndex(of: flag), i + 1 < a.count else { continue }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                let r = ImageRenderer(content: view.environment(\.colorScheme, .dark))
+                r.scale = scale
+                if let c = r.cgImage { try? NSBitmapImageRep(cgImage: c).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: a[i + 1])) }
+                NSApp.terminate(nil)
+            }
         }
         // Test hook: `--settings-snapshot <file.png> <pane>`: the Settings window on that page, rendered off screen, then quit.
         if let i = a.firstIndex(of: "--settings-snapshot"), i + 1 < a.count {

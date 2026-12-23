@@ -59,16 +59,17 @@ struct SettingsView: View {
     }()
 
     enum Pane: String, CaseIterable, Identifiable {
-        case you, look, behaviour, permissions, branches, iphone, shortcuts
+        case you, look, behaviour, permissions, branches, testmac, iphone, shortcuts
         var id: String { rawValue }
-        var title: String { ["you": "You", "look": "Look", "behaviour": "Behaviour", "permissions": "Permissions", "branches": "Branches", "iphone": "iPhone", "shortcuts": "Shortcuts"][rawValue]! }
-        var icon: String { ["you": "users", "look": "palette", "behaviour": "gear", "permissions": "lock", "branches": "branch", "iphone": "phone", "shortcuts": "keys"][rawValue]! }
+        var title: String { ["you": "You", "look": "Look", "behaviour": "Behaviour", "permissions": "Permissions", "branches": "Branches", "testmac": "Test Mac", "iphone": "iPhone", "shortcuts": "Shortcuts"][rawValue]! }
+        var icon: String { ["you": "users", "look": "palette", "behaviour": "gear", "permissions": "lock", "branches": "branch", "testmac": "testmac", "iphone": "phone", "shortcuts": "keys"][rawValue]! }
         var sub: String {
             ["you": "How technical you are. Steerify and Claude fit their screens and words to it.",
              "look": "Text size and how the window is split.",
              "behaviour": "How Steerify behaves for you. New options land here.",
              "permissions": "What Steerify and the Claude sessions inside it may do on this Mac.",
              "branches": "How sessions use git when a project doesn't say. Each project can change it in its Release setup.",
+             "testmac": "A second Mac that takes the tests which open windows, so yours stays free.",
              "iphone": "Steer from the phone: pair it once, the board follows.",
              "shortcuts": "Everything on the keyboard."][rawValue]!
         }
@@ -210,6 +211,8 @@ struct SettingsView: View {
                 FlowPicker(flow: Binding(get: { WorkFlow(rawValue: defaultFlow) ?? .main }, set: { defaultFlow = $0.rawValue }))
             }
             group("SESSIONS SIDE BY SIDE", nil) { FlowGuide() }
+        case .testmac:
+            TestMacSettings()
         case .iphone:
             card { PhonePairingView() }
             Text("The phone icon at the end of the tab bar opens the pairing code too (green while the phone is connected).")

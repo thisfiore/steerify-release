@@ -85,7 +85,9 @@
     // Arrows: right side → left side, a soft curve; a step back loops under the boxes.
     const NS = 'http://www.w3.org/2000/svg';
     const defs = document.createElementNS(NS, 'defs');
-    defs.innerHTML = `<marker id="sch-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--amber, #ffb020)"/></marker>`;
+    // One id per scheme: a shared id resolves to the first section's marker, and a hidden section draws no arrowheads.
+    const arrow = 'sch-arrow-' + (section.dataset.v || document.querySelectorAll('marker').length);
+    defs.innerHTML = `<marker id="${arrow}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--amber, #ffb020)"/></marker>`;
     svg.appendChild(defs);
     edges.forEach(e => {
       const a = pos[e.from], b = pos[e.to];
@@ -98,7 +100,7 @@
         d = `M${x1},${y1} C${x1},${low} ${x2},${low} ${x2},${y2}`; mx = (x1 + x2) / 2; my = low - 18;
       }
       const p = document.createElementNS(NS, 'path');
-      p.setAttribute('d', d); p.setAttribute('class', 'e'); p.setAttribute('stroke', 'var(--amber, #ffb020)'); p.setAttribute('marker-end', 'url(#sch-arrow)');
+      p.setAttribute('d', d); p.setAttribute('class', 'e'); p.setAttribute('stroke', 'var(--amber, #ffb020)'); p.setAttribute('marker-end', 'url(#' + arrow + ')');
       svg.appendChild(p);
       if (e.label) { const l = document.createElement('div'); l.className = 'sch-elabel'; l.style.cssText = `left:${mx}px;top:${my}px`; l.textContent = e.label; stage.appendChild(l) }
     });

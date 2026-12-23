@@ -36,7 +36,7 @@ Retake everything: <code>scripts/demo-shots.sh</code> and <code>scripts/ios-shot
 
 <script>
 const fig = (img, full, name) => `<figure><a href="${full}"><img src="${img}" loading="lazy" alt="${name}"></a><figcaption><b>${name}</b><a href="${full}" download>PNG ↓</a></figcaption></figure>`;
-cases.innerHTML = ['hero', 'decide', 'test', 'mark', 'voice', 'roadmap', 'sessions', 'phone'].map((c) => fig(`web/${c}.jpg`, `${c}.png`, c)).join('');
+cases.innerHTML = ['hero', 'decide', 'test', 'ship', 'sessions', 'mark', 'voice', 'roadmap', 'phone'].map((c) => fig(`web/${c}.jpg`, `${c}.png`, c)).join('');
 pn.innerHTML = ['ready', 'test', 'choice', 'roadmap', 'request'].map((c) => fig(`../demo-nonna/iphone/${c}.png`, `../demo-nonna/iphone/${c}.png`, c)).join('');
 pt.innerHTML = ['ready', 'test', 'choice', 'roadmap', 'request', 'sessions'].map((c) => fig(`../demo/iphone/${c}.png`, `../demo/iphone/${c}.png`, c)).join('');
 const mac = ['ready', 'test', 'test-preview', 'choices', 'choice-making', 'requirements', 'roadmap', 'tasks', 'sessions', 'request-mark'];

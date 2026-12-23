@@ -25,6 +25,8 @@ enum PixelArt {
                       words: ["auth", "login", "password", "security", "permission", "access", "token"], color: Color(hex: 0xffb020), boost: 0),
         "server": .init(rows: ["##########", "#.#......#", "##########", "..........", "##########", "#.#......#", "##########", "..........", "##########", "#.#......#"],
                         words: ["server", "api", "backend", "deploy", "worker", "queue", "database", "infra"], color: Color(hex: 0x8fb0ff), boost: 0),
+        "testmac": .init(rows: ["##########", "#........#", "#.......##", "#......##.", "#.##..##.#", "#..####..#", "#...##...#", "##########", "...####...", "..######.."],
+                         words: [], color: Color(hex: 0x4ade80), boost: 0),
         "phone": .init(rows: ["..######..", "..#....#..", "..#....#..", "..#....#..", "..#....#..", "..#....#..", "..#....#..", "..#....#..", "..#.##.#..", "..######.."],
                        words: ["mobile", "phone", "app", "ios", "android", "device"], color: Color(hex: 0xf2e8cf), boost: 0),
         "globe": .init(rows: ["...####...", "..#.##.#..", ".#..##..#.", "##########", "#...##...#", "#...##...#", "##########", ".#..##..#.", "..#.##.#..", "...####..."],

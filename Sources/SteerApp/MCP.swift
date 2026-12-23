@@ -115,6 +115,9 @@ enum SteerifyMCP {
         ["name": "notify",
          "description": "Tell the user in the Steerify window (a toast), optionally jumping to an item. Use after delivering, when a choice is waiting, or when you need them.",
          "inputSchema": schema(["message": str, "ref": str], ["message"])],
+        ["name": "test_on_mac",
+         "description": "Send a test that opens windows, clicks, takes screenshots or films to the user's Test Mac, so nothing opens over their work. {title (what is tested, ≤ 6 words), steps: [\"Open a todo\", …] (2–8, what to do and what should be seen, in order), how (how to build and start it: exact commands, test data, a login that is NOT secret), film? (true = record the screen), files? (uncommitted files of this feature to include; everything else must be committed)}. Steerify merges your feature with the others being tested in the project's testing branch, pushes it and Claude on the Test Mac runs the steps there. Returns at once: carry on with something else or end the turn; the result (result.json + one picture per step) is typed into this session when it is done. If it answers that there is no Test Mac, test here in the background, never with a window in front.",
+         "inputSchema": schema(["title": str, "steps": ["type": "array", "items": str], "how": str, "film": ["type": "boolean"], "files": ["type": "array", "items": str]], ["title", "steps", "how"])],
         ["name": "add_mockup",
          "description": "Host a feature's mockup in Steerify (shown on its chapter, opens full size like an artifact; the user pins notes and says Looks right). Write the screens first in the board folder: mockups/<id>/v<N>/<n>-<name>.html built with the project kit (../../../kit/…, one <section> or a whole screen, realistic data), or pictures. {id (slug), title, chapter (exact chapter name), road? (key result text), note? (what changed in this version), themes? ([\"dark\",\"light\"] if the screens follow prefers-color-scheme), screens: [{file (relative to mockups/<id>/) | proto (relative to the board, e.g. protos/x.html?v=A), caption (≤ 8 words), device? (desktop | phone), focus? ([x, y, w, h] 0–1: the key part to check and decide on; the viewer frames it, dims the rest and can zoom on it, the chapter strip shows it cropped), focusLabel? (what to check there, ≤ 6 words)}]}. Give a focus whenever one part of the screen is what the decision is about. Same id = a new version (v1 stays for comparison). Read the user's notes with get_item mockup:<id>.",
          "inputSchema": schema(["id": str, "title": str, "chapter": str, "road": str, "note": str, "themes": ["type": "array", "items": str], "screens": ["type": "array", "items": ["type": "object"]]], ["id", "title", "chapter", "screens"])],
@@ -412,7 +415,10 @@ enum SteerifyMCP {
                 out = st + ': ' + hit;
                 """)
         case "set_release_config":
-            guard let rel = a["release"] as? [String: Any], rel["repos"] is [String: Any] else { return ("release.repos is required", true) }
+            guard var rel = a["release"] as? [String: Any], rel["repos"] is [String: Any] else { return ("release.repos is required", true) }
+            // What the user set in the Release tab stays when Claude writes the setup again without it.
+            let had = (BoardFiles.json(board, "steerify.json") as? [String: Any])?["release"] as? [String: Any]
+            for k in ["flow", "testing"] where rel[k] == nil { rel[k] = had?[k] }
             let r = JSONFile.edit((board as NSString).appendingPathComponent("steerify.json"), key: "release", value: rel)
             if r.1 { return r }
             ui(["action": "refresh", "message": "Release setup updated", "board": board])
@@ -625,6 +631,8 @@ enum SteerifyMCP {
             let tips = reportTips(a["report"], failed: failed)
             if !tips.isEmpty { msg += "\n\nReport standard (fix with finish_task again, same run):\n" + tips.map { "- " + $0 }.joined(separator: "\n") }
             return (msg, false)
+        case "test_on_mac":
+            return testOnMac(a, board: board)
         case "add_mockup":
             return addMockup(a, board: board)
         case "notify":
@@ -676,6 +684,47 @@ enum SteerifyMCP {
         }
         ui(["action": "refresh", "board": board]); ui(["action": "refresh", "board": dest.boardDir])
         return ("moved request:\(id) to \(dest.name): it waits there on Ready → New requests. Closed here; build nothing for it in this session.", false)
+    }
+
+    /// A test for the Test Mac: the testing branch is built and pushed here, in this process (the app's window never waits
+    /// for git), then the job is handed to the app (TestMac.swift).
+    static func testOnMac(_ a: [String: Any], board: String) -> (String, Bool) {
+        let title = (a["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let steps = (a["steps"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !title.isEmpty, (1...12).contains(steps.count) else { return ("title and 1–12 steps are required", true) }
+        let here = "Test it here instead, in the background: invisible or off screen first, never a window in front of the user's work or focused."
+        guard let mac = TestMacStore.peer(.desk) else { return ("No Test Mac is connected (Settings › Test Mac). " + here, false) }
+        let env = ProcessInfo.processInfo.environment
+        let work = env["STEERIFY_WORKTREE"].flatMap { $0.isEmpty ? nil : $0 } ?? FileManager.default.currentDirectoryPath
+        guard let common = Git.run(work, ["rev-parse", "--path-format=absolute", "--git-common-dir"])?.trimmingCharacters(in: .whitespacesAndNewlines), !common.isEmpty
+        else { return ("This folder is not a git repo, so the Test Mac can't get the code. " + here, false) }
+        let main = (common as NSString).lastPathComponent == ".git" ? (common as NSString).deletingLastPathComponent : work
+        let repo = (main as NSString).lastPathComponent
+        let rel = ((BoardFiles.json(board, "steerify.json") as? [String: Any])?["release"]).flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+            .flatMap { try? JSONDecoder().decode(ReleaseConfig.self, from: $0) }
+        let base = rel?.repos[repo]?.branch ?? env["STEERIFY_RELEASE_BRANCH"] ?? "main"
+        let item = env["STEERIFY_ITEM"].flatMap { $0.isEmpty ? nil : $0 }
+        let named = env["STEERIFY_BRANCH"]?.replacingOccurrences(of: "steer/", with: "") ?? item.map { String($0.drop { $0 != ":" }.dropFirst()) } ?? title
+        let slug = Worktree.slug(named), feature = slug.isEmpty ? "test" : slug
+        let t = TestingBranch(repo: main, base: base, config: rel?.testing)
+        guard let origin = t.origin() else { return ("\(repo) has no origin on GitHub or another server, so \(mac.name) can't get the code. " + here, false) }
+        guard TestingBranch.safe(origin) else { return ("\(mac.name) can't clone \(origin). " + here, false) }
+        do {
+            let b = try t.build(feature: feature, workdir: work, files: a["files"] as? [String] ?? [])
+            try t.push(b)
+            let j = TestJob(id: UUID().uuidString, projectId: env["STEERIFY_PROJECT"] ?? "", item: item, session: env["STEERIFY_SESSION"] ?? "", title: String(title.prefix(80)),
+                            steps: steps.map { String($0.prefix(400)) }, how: a["how"] as? String, film: a["film"] as? Bool ?? false,
+                            repo: repo, origin: origin, branch: b.branch, commit: b.commit, features: b.features)
+            j.save()
+            DistributedNotificationCenter.default().postNotificationName(TestMac.channel, object: nil, userInfo: ["job": j.id], deliverImmediately: true)
+            var out = "Sent to \(mac.name): \"\(j.title)\", \(steps.count) steps, on branch \(b.branch) at \(b.commit.prefix(8)) with \(b.features.joined(separator: " + "))."
+            if !b.leftOut.isEmpty { out += "\nLeft out, they conflict with yours: \(b.leftOut.joined(separator: ", "))." }
+            if !b.notCommitted.isEmpty {
+                out += "\nNOT in the test, changed here but not committed: \(b.notCommitted.prefix(12).joined(separator: ", "))\(b.notCommitted.count > 12 ? "…" : ""). If some are yours, commit them or send again with files: […]."
+            }
+            return (out + "\nThe result is typed into this session when it is done: don't wait or poll. If \(mac.name) is off, Steerify asks you to run it here instead.", false)
+        } catch let f as TestingBranch.Failure { return ("Not sent: " + f.why, true) }
+        catch { return ("Not sent: \(error.localizedDescription)", true) }
     }
 
     static func addMockup(_ a: [String: Any], board: String) -> (String, Bool) {

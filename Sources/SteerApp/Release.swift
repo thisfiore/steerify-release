@@ -11,6 +11,7 @@ struct ReleaseConfig: Codable, Hashable {
     var repos: [String: RepoRelease]
     var notes: String?
     var flow: String?          // how sessions use git: main | worktree | pr (Flow.swift); nil = the Settings default
+    var testing: TestingConfig? // the branch the Test Mac builds: every feature in test, merged (TestingBranch.swift)
 }
 
 /// Per-project automation, in steerify.json ("automation").
@@ -379,6 +380,7 @@ struct ReleaseSetup: View {
     @State private var notes = ""
     @State private var flow: WorkFlow = WorkFlow.appDefault
     @State private var envs: [TestEnv] = []
+    @State private var testing = TestingConfig()
 
     var body: some View {
         Card {
@@ -410,6 +412,7 @@ struct ReleaseSetup: View {
             }
             Text("BRANCHES · HOW SESSIONS USE GIT").font(Brand.label(9)).foregroundStyle(Brand.mute).padding(.top, 4)
             FlowPicker(flow: $flow)
+            TestingBranchRow(config: $testing, project: project)
             EnvironmentsEditor(envs: $envs, areas: Array(Set(project.repos.flatMap(\.areas))).sorted())
             Text("NOTES FOR CLAUDE").font(Brand.label(9)).foregroundStyle(Brand.mute).padding(.top, 4)
             TextField("e.g. deploy the API before the UI; release notes in the platform's Releases; never deploy on Fridays", text: $notes, axis: .vertical)
@@ -428,6 +431,10 @@ struct ReleaseSetup: View {
                     var cfg: [String: Any] = ["repos": repos]
                     if !notes.isEmpty { cfg["notes"] = notes }
                     cfg["flow"] = flow.rawValue
+                    var t: [String: Any] = [:]
+                    if let on = testing.on { t["on"] = on }
+                    if let b = testing.branch?.trimmingCharacters(in: .whitespaces), !b.isEmpty, b != "testing" { t["branch"] = b }
+                    if !t.isEmpty { cfg["testing"] = t }
                     ProjectStore.setManifestKey(project, "release", cfg)
                     let clean = envs.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty && TestEnvs.host($0.url) != nil }
                     ProjectStore.setManifestKey(project, "environments", clean.isEmpty ? nil : clean.map { e -> [String: Any] in
@@ -451,6 +458,7 @@ struct ReleaseSetup: View {
             }
             notes = cfg?.notes ?? ""
             flow = WorkFlow.of(project)
+            testing = cfg?.testing ?? TestingConfig()
             envs = project.environments
         }
     }

@@ -261,6 +261,7 @@ extension AppModel {
         handled = done
         if list != nudges { nudges = list }
         flushDeployWakes()
+        TestMac.shared.tellSessions()      // results of the Test Mac wait for a session that can listen
     }
 
     /// Act on a proposal: start (or resume) the session for that answer with its next step.
