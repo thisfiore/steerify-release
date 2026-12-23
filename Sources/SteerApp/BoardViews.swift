@@ -627,8 +627,10 @@ struct FilterBar: View {
     }
 
     private var stateRow: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 2) {
+        FilterRowLayout {
+            // Scrolls when even a line of its own is too narrow for it.
+            ScrollView(.horizontal, showsIndicators: false) {
+              HStack(spacing: 2) {
                 ForEach(states, id: \.0) { s in
                     let on = state == s.0, n = counts[s.0] ?? 0
                     Button { state = s.0 } label: {
@@ -644,9 +646,10 @@ struct FilterBar: View {
                         .contentShape(Rectangle())
                     }.buttonStyle(SteerButton())
                 }
+              }
             }
-            .fixedSize()
-            Spacer(minLength: 8)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            HStack(spacing: 10) {
             if let q = query { searchBox(q) }
             if let f = focus { focusChip(f) }
             if area != nil || state != "open" || !(query?.wrappedValue.isEmpty ?? true) {
@@ -654,6 +657,7 @@ struct FilterBar: View {
             }
             if tab == .test { LayoutSwitch() }
             if tab == .road { RoadOrderMenu(projectId: board.project.id) }
+            }
         }
     }
 
@@ -669,7 +673,7 @@ struct FilterBar: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         // Shrinks before the state segments wrap (request r261125-144246).
-        .frame(minWidth: S(110), idealWidth: S(200), maxWidth: S(200))
+        .frame(minWidth: S(110), idealWidth: S(110), maxWidth: S(200))
         .layoutPriority(-1)
         .background(RoundedRectangle(cornerRadius: 9).fill(Brand.panel2))
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(q.wrappedValue.isEmpty ? Brand.line2 : Brand.amber.opacity(0.6)))
@@ -749,6 +753,36 @@ struct FilterBar: View {
             .contentShape(Capsule())
         }.buttonStyle(SteerButton())
         .help(key == nil ? "Every area" : on ? "Showing \(name) only · click to show every area" : "Show \(name) only")
+    }
+}
+
+/// The filter line: states on the left, search and switches on the right. Too narrow for both: the second group goes
+/// on its own line. It never asks for more than the board's width: a wider row was centred and cut on the left
+/// (request r261223-162518). One layout, not two views, so the search box keeps its focus when the line breaks.
+struct FilterRowLayout: Layout {
+    var gap: CGFloat = 18
+    var lineGap: CGFloat = 6
+
+    private func measure(_ width: CGFloat?, _ subviews: Subviews) -> (states: CGSize, tools: CGSize, oneLine: Bool, width: CGFloat) {
+        guard subviews.count == 2 else { return (.zero, .zero, true, width ?? 0) }
+        let s = subviews[0].sizeThatFits(.unspecified), t = subviews[1].sizeThatFits(.unspecified)
+        let w = width.map { $0.isFinite ? $0 : s.width + gap + t.width } ?? (s.width + gap + t.width)
+        let oneLine = s.width + gap + t.width <= w
+        let tools = subviews[1].sizeThatFits(ProposedViewSize(width: max(oneLine ? w - s.width - gap : w, 0), height: nil))
+        return (CGSize(width: min(s.width, w), height: s.height), tools, oneLine, w)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let m = measure(proposal.width, subviews)
+        return CGSize(width: m.width, height: m.oneLine ? max(m.states.height, m.tools.height) : m.states.height + lineGap + m.tools.height)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let m = measure(b.width, subviews)
+        let line = m.oneLine ? b.height : m.states.height
+        subviews[0].place(at: CGPoint(x: b.minX, y: b.minY + (line - m.states.height) / 2), proposal: ProposedViewSize(m.states))
+        let x = m.oneLine ? b.maxX - m.tools.width : b.minX
+        let y = m.oneLine ? b.minY + (b.height - m.tools.height) / 2 : b.minY + m.states.height + lineGap
+        subviews[1].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(m.tools))
     }
 }
 

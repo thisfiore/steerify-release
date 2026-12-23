@@ -107,6 +107,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>SUAutomaticallyUpdate</key><true/>
   <key>SUScheduledCheckInterval</key><integer>14400</integer>
   <key>NSLocalNetworkUsageDescription</key><string>Steerify finds and talks to your Test Mac on this network.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Claude types and clicks in the apps it tests.</string>
   <key>NSBonjourServices</key><array><string>_steerify-pair._tcp</string><string>_steerify-test._tcp</string></array>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
@@ -122,7 +123,9 @@ if [ -n "$SIGN_ID" ]; then
   for part in "$SPK/XPCServices/Installer.xpc" "$SPK/XPCServices/Downloader.xpc" "$SPK/Autoupdate" "$SPK/Updater.app" "$APP/Contents/Frameworks/Sparkle.framework"; do
     codesign --force --options runtime --timestamp --preserve-metadata=entitlements --sign "$SIGN_ID" "$part"
   done
-  codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP"
+  # Automation, for the Allow button on the Test Mac's checklist: a hardened app declares it to send Apple Events itself.
+  # (Claude's own osascript was asked about without it: first run on the mac-mini, 23 Dec.)
+  codesign --force --options runtime --timestamp --entitlements scripts/steerify.entitlements --sign "$SIGN_ID" "$APP"
   codesign --verify --strict --deep "$APP"
   echo "built $APP $VERSION ($BUILD), signed: $SIGN_ID"
 elif DEV_ID=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1) && [ -n "$DEV_ID" ] && [ -z "${STEERIFY_ADHOC:-}" ]; then

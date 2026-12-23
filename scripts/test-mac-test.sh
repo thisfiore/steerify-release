@@ -26,6 +26,7 @@ cat > $T/claude <<'C'
 #!/bin/zsh
 cat > /dev/null
 [ -n "$STEERIFY_BOARD$STEERIFY_TESTMAC_DIR" ] && exit 9      # nothing of Steerify's own leaks into the test
+[ -z "$STEERIFY_TEST_OUT" ] && { echo ok; exit 0; }      # the checklist's question
 say() { echo "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"description\":\"$1\"}}]}}"; }
 cp list.txt "$STEERIFY_TEST_OUT/list.txt"; ls -a > "$STEERIFY_TEST_OUT/files.txt"
 echo 1 > "$STEERIFY_TEST_OUT/step"; say "first"; head -c 3000000 /dev/urandom > "$STEERIFY_TEST_OUT/1.png"; shasum "$STEERIFY_TEST_OUT/1.png" | cut -d' ' -f1 > "$STEERIFY_TEST_OUT/sum.txt"
@@ -35,6 +36,10 @@ echo '{"summary":"one is off","steps":[{"text":"a","ok":true,"img":"1.png"},{"te
 echo '{"type":"result","result":"done"}'
 C
 chmod +x $T/claude
+# What the desk tells the Test Mac: a repo it can open that asks for node, and one that is not there.
+mkdir -p $T/ws $T/gone; echo '{}' > $T/app/package.json; git -C $T/app add package.json; git -C $T/app commit -qm node; git -C $T/app push -q origin main
+git -C $T/gone init -q; git -C $T/gone remote add origin $T/nowhere.git
+echo '{"steerify":1,"id":"w","name":"W","repos":[{"name":"app","path":"../app"},{"name":"gone","path":"../gone"}]}' > $T/ws/steerify.json; echo "[\"$T/ws\"]" > $T/ws.json; export STEERIFY_WORKSPACES=$T/ws.json
 # test_on_mac as a session calls it: send <item> <title> [more JSON]
 send() {
   node -e 'const [t,m]=process.argv.slice(1);console.log(JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"test_on_mac",arguments:{title:t,steps:["a","b"],how:"none",...JSON.parse(m)}}}))' "$2" "${3:-{\}}" \
@@ -64,6 +69,8 @@ S=$(until_ station "code=[0-9]*"); ok "and a new code is shown" "$([[ ${${S#code
 CODE=${${S#code=}%% *}; echo "pair $CODE" >&7
 ok "the right code connects"         "$(until_ desk 'peer=Studio link=true*')" "peer=Studio link=true station=idle*"
 ok "the Test Mac knows its desk"     "$(until_ station '*peer=MacBook link=true*')" "code=- peer=MacBook link=true*"
+ok "it says what it can't open"      "$(until_ station '*ready=*host:*can?t open gone*' 20)" "*claude:ok\|git:ok\|host:git:no such repo, can?t open gone\|tool:node:ok*"
+ok "and your Mac knows"              "$(until_ desk '*lacks=*gone*')" "*lacks=*can?t open gone*"
 ok "both keep the same key"          "$(cat $T/desk/key-* | shasum)" "$(cat $T/station/key-* | shasum)"
 ok "the key is readable by you only" "$(stat -f %Lp $T/desk/key-*)" 600
 
@@ -112,7 +119,11 @@ echo '{"steerify":1,"id":"t","name":"T","repos":[]}' > $T/board/steerify.json
 echo "6 · stop, pause, off"
 touch SLOW; git add SLOW; git commit -qm slow
 send filter Slow >/dev/null; ok "it runs" "$(until_ station '*run=Slow#1*')" "*run=Slow#1*"
-echo stop >&7; ok "Stop ends it there"  "$(until_ station '*run=-*')|$(until_ desk '*Slow:stopped*station=idle*' 2)" "*run=-*|*Slow:stopped*"
+echo stop >&7; ok "Stop ends it there"  "$(until_ station '*run=-*')|$(until_ desk '*Slow:stopped*station=idle*' 2)" "*run=-*\|*Slow:stopped*"
+echo lock >&8; until_ desk '*station=locked*' >/dev/null; send filter Shut >/dev/null
+ok "locked: a countdown, not a test" "$(until_ desk '*station=locked count=[0-9]*Shut:waiting*')" "*station=locked count=[0-9]*Shut:waiting*"
+echo unlock >&8; ok "unlocked: it goes there" "$(until_ station '*run=Shut*')" "*run=Shut*"
+echo stop >&7; until_ desk '*Shut:stopped*station=idle*' 2 >/dev/null
 send filter Again >/dev/null; until_ station '*run=Again#1*' >/dev/null
 echo pause >&8; ok "Pause gives the job back" "$(until_ desk '*station=paused*Again:waiting*')" "*station=paused count=*Again:waiting*"
 echo wait >&7;  ok "Cancel: it waits"  "$(until_ desk '*Again:waiting!*')" "*count=-*Again:waiting!*"
@@ -124,5 +135,14 @@ kill $PID_station; until_ desk '*link=false*' >/dev/null; sleep 1
 send filter Off >/dev/null
 ok "off: a countdown"                "$(until_ desk '*count=[0-9]*' 8)" "*count=[0-9]*"
 ok "then it runs here"               "$(until_ desk '*:here*' 14)" "*:here*"
-echo tell >&7; sleep 0.3
+echo tell >&7
+ok "and the session hears why"       "$(until_ desk "TELL *" 3)" "TELL *can?t take the test \"*\" \(it is on the network but does not answer*\), so run it yourself*"
+
+echo "7 · something that takes the call and never answers"
+node -e 'require("net").createServer(()=>console.log("call")).listen(+process.argv[1],"127.0.0.1")' $STEERIFY_TESTMAC_LOOPBACK > $T/mute.txt & MUTE=$!; PIDS+=$MUTE
+sleep 0.5; send filter Mute >/dev/null
+for i in {1..200}; do [ "$(grep -c call $T/mute.txt)" -ge 2 ] && break; sleep 0.1; done
+ok "it is given up and tried again"  "$([ "$(grep -c call $T/mute.txt)" -ge 2 ] && echo yes)" yes
+kill $MUTE; sleep 0.3; side station; send filter Back >/dev/null
+ok "and the Test Mac gets through"   "$(until_ desk '*link=true*' 15)" "*link=true*"
 echo; echo "$PASS passed, $FAIL failed"; [ $FAIL = 0 ]

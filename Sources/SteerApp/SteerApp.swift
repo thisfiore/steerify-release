@@ -47,18 +47,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         w.toolbarStyle = .unifiedCompact
         w.isRestorable = false
         w.identifier = NSUserInterfaceItemIdentifier("main-test")   // the window questions attach to (FolderDrop.swift)
+        let a = CommandLine.arguments
+        if TestQuiet.on {
+            // Every test copy renders without ever showing: transparent, click-through (the window still lays out and
+            // draws, so the timings hold; nothing appears over what you are doing). A window on screen must be asked
+            // for: --visible, or --shot / --record, which need it (17 Dec: a check without --snapshot popped up).
+            // Set before it is ordered in, so not even one frame shows.
+            w.alphaValue = 0
+            w.ignoresMouseEvents = true
+        }
         w.orderFrontRegardless()
         if quietKeys { w.becomeKey() }
         testWindow = w
         // `--snapshot <file.png> [seconds]`: render the window (titlebar + toolbar included) to a PNG, then quit.
-        let a = CommandLine.arguments
-        if a.contains("--snapshot") || !["--visible", "--shot", "--record"].contains(where: a.contains) {
-            // Every test copy renders without ever showing: transparent, click-through (the window still lays out and
-            // draws, so the timings hold; nothing appears over what you are doing). A window on screen must be asked
-            // for: --visible, or --shot / --record, which need it (17 Dec: a check without --snapshot popped up).
-            w.alphaValue = 0
-            w.ignoresMouseEvents = true
-        }
         // Test hook: `--usage-shot <file.png> [max seconds] [--usage-demo]`: the usage chip + panel off screen (PlanUsage.swift).
         if let i = a.firstIndex(of: "--usage-shot"), i + 1 < a.count {
             PlanUsage.renderShot(to: a[i + 1], after: (i + 2 < a.count ? Double(a[i + 2]) : nil) ?? 8)
@@ -84,6 +85,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NSLog("talk-run: \(id) → \(m.runTalk(projectId: pid, run: run))")
                 m.talkAboutRun(projectId: pid, run: run)
             }
+        }
+        // Test hook: `--topbar-check <out.json>`: are the top bar items in place after switches and resizes (PerfBench.swift).
+        if let i = a.firstIndex(of: "--topbar-check"), i + 1 < a.count {
+            let out = a[i + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { PerfBench.topBar(w, m, out: out) }
         }
         // Test hook: `--type-note "<placeholder>" "<text>" [wait|leave]` focuses the first note box with that
         // placeholder 3 s in and types the text through its field editor (as a person would). `wait` does nothing else;
@@ -240,6 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     func applicationWillFinishLaunching(_ n: Notification) {
         Self.raiseFileLimit()
+        MainActor.assumeIsolated { TestQuiet.install() }   // test copies: no window of theirs ever shows
         // Steerify remembers its own state (project, tab, sizes); macOS window restoration would reopen
         // only the Settings window and skip the main one.
         UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")  // (system key)
@@ -829,7 +836,9 @@ struct SteerApp: App {
                 }
         }
         .windowToolbarStyle(.unifiedCompact)
-        .defaultLaunchBehavior(.presented)          // always open the main window at launch (fresh installs too)
+        // Always open the main window at launch (fresh installs too). Test copies (`--background`) never do: they draw
+        // in their own invisible window (openTestWindow); this one was presented on top of your screen (23 Dec).
+        .defaultLaunchBehavior(CommandLine.arguments.contains("--background") ? .suppressed : .presented)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { AppUpdater.shared.checkForUpdates() }
@@ -927,4 +936,31 @@ struct SteerApp: App {
 final class QuietKeyWindow: NSWindow {
     override var isKeyWindow: Bool { true }
     override var canBecomeKey: Bool { true }
+}
+
+/// Test copies (`--background`) never show a window, whatever opens one (a sheet, a panel, an alert, a SwiftUI
+/// window): each window is made transparent and click-through the moment it is ordered in. The release checks run
+/// dozens of copies while you work; none may appear on your screen. `--visible`, `--shot` and `--record` opt out.
+@MainActor
+enum TestQuiet {
+    static let on: Bool = {
+        let a = CommandLine.arguments
+        return a.contains("--background") && (a.contains("--snapshot") || !["--visible", "--shot", "--record"].contains(where: a.contains))
+    }()
+    private static var observers: [NSObjectProtocol] = []
+    static func install() {
+        guard on, observers.isEmpty else { return }
+        let hide: (Notification) -> Void = { n in
+            guard let w = n.object as? NSWindow else { return }
+            MainActor.assumeIsolated { quiet(w) }
+        }
+        for name in [NSWindow.didUpdateNotification, NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification,
+                     NSWindow.didChangeOcclusionStateNotification, NSWindow.didChangeScreenNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil, using: hide))
+        }
+    }
+    static func quiet(_ w: NSWindow) {
+        if w.alphaValue != 0 { w.alphaValue = 0 }
+        if !w.ignoresMouseEvents { w.ignoresMouseEvents = true }
+    }
 }

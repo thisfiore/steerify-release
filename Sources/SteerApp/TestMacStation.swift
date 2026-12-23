@@ -34,18 +34,31 @@ final class TestMacStation {
         // Steerify's own window makes room for the app being tested.
         if t.running != nil { for w in NSApp.windows where w !== window && w.isVisible && w.styleMask.contains(.miniaturizable) { w.miniaturize(nil) } }
     }
+    /// A test starts on a clean screen: what was open there is hidden, not closed, so it is not in the pictures and the film.
+    func clear() {
+        guard window != nil else { return }
+        for a in NSWorkspace.shared.runningApplications where a.activationPolicy == .regular && a != .current { a.hide() }
+    }
     /// Pause works on the first click, even with another app in front.
     private final class FirstClickView: NSHostingView<AnyView> { override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true } }
 }
 
 struct StationView: View {
     @ObservedObject private var t = TestMac.shared
+    @ObservedObject private var ready = TestMacReady.shared
     /// How much of the bottom the Dock covers: the bar sits above it.
     private var dock: CGFloat { NSScreen.screens.first.map { max(0, $0.visibleFrame.minY - $0.frame.minY) } ?? 0 }
 
     var body: some View {
         ZStack(alignment: .bottom) {
             StationScene().ignoresSafeArea()
+            // While it waits: does it have everything? A test gets the calm background back.
+            if t.running == nil {
+                TestMacReadyList()
+                    .padding(18).frame(width: 470)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Brand.panel)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.line2))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 70).padding(.trailing, 60)
+            }
             bar.padding(.bottom, CommandLine.arguments.contains("--background") ? 0 : dock)
         }
         .background(Brand.bg)
@@ -56,7 +69,7 @@ struct StationView: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text((t.connected ? "Testing for " : "Waiting for ") .uppercased() + (t.peer?.name ?? "").uppercased())
                     .font(Brand.label(8)).tracking(0.8).foregroundStyle(t.connected ? Brand.blue : Brand.mute)
-                Text(t.running?.title ?? (t.connected ? "Ready for a test" : "Steerify is not open there")).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(t.running?.title ?? (t.connected ? (ready.missing.isEmpty ? "Ready for a test" : "Something is missing: see the list") : "Steerify is not open there")).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
             }
             if let j = t.running {
                 VStack(alignment: .leading, spacing: 6) {

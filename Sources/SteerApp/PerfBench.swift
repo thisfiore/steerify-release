@@ -76,6 +76,63 @@ enum PerfBench {
         step()
     }
 
+    /// `--topbar-check <out.json>`: are the top bar items where they belong after a project switch or a resize, before any
+    /// mouse move? Each item is read as it is, then the toolbar is laid out from scratch and read again: a difference is
+    /// the shift you would see until you hover (request r261223-162518).
+    static func topBar(_ w: NSWindow, _ m: AppModel, out: String) {
+        func all(_ v: NSView, _ kind: String) -> [NSView] {
+            (String(describing: type(of: v)).contains(kind) ? [v] : []) + v.subviews.flatMap { all($0, kind) }
+        }
+        guard let bar = w.standardWindowButton(.closeButton)?.superview?.superview else { NSApp.terminate(nil); return }
+        /// Per item: its view in the bar, and what it draws inside it.
+        func read() -> [String: [Double]] {
+            var r: [String: [Double]] = [:]
+            for (i, h) in all(bar, "ToolbarItemHostingView").enumerated() {
+                let f = h.convert(h.bounds, to: bar)
+                let drawn = h.subviews.filter { !$0.isHidden }.map(\.frame).reduce(NSRect.null) { $0.union($1) }
+                let want = h.fittingSize
+                r["item\(i)"] = [f.minX, f.midY, f.width, f.height, drawn.minX, drawn.midY - h.bounds.midY, drawn.width, want.width, want.height].map { (Double($0) * 10).rounded() / 10 }
+            }
+            return r
+        }
+        var rows: [[String: Any]] = [], bad = 0
+        let ids = m.projects.map(\.id), widths: [CGFloat] = [1500, 1180, 1000, 1320, 1728]
+        var steps: [(String, () -> Void)] = []
+        for k in 0..<3 { for id in ids {
+            steps.append(("project \(id)", { m.selectedProjectId = id }))
+            let wd = widths[(k * ids.count + steps.count) % widths.count]
+            steps.append(("width \(Int(wd))", { w.setContentSize(NSSize(width: wd, height: 700)) }))
+            // Both in one go: the density changes while the toolbar is still placing the other project's items.
+            let next = ids[(ids.firstIndex(of: id)! + 1) % ids.count], wd2 = widths[(steps.count + 2) % widths.count]
+            steps.append(("both \(next) \(Int(wd2))", { m.selectedProjectId = next; w.setContentSize(NSSize(width: wd2, height: 700)) }))
+        } }
+        func step() {
+            guard !steps.isEmpty else {
+                let r: [String: Any] = ["steps": rows.count, "shifted": bad, "rows": rows]
+                if let d = try? JSONSerialization.data(withJSONObject: r, options: [.sortedKeys, .prettyPrinted]) { try? d.write(to: URL(fileURLWithPath: out)) }
+                NSApp.terminate(nil); return
+            }
+            let (name, act) = steps.removeFirst()
+            act()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                let seen = read()
+                for v in all(bar, "NSToolbar") + all(bar, "ToolbarItemHostingView") { v.invalidateIntrinsicContentSize(); v.needsUpdateConstraints = true; v.needsLayout = true }
+                bar.layoutSubtreeIfNeeded()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    let settled = read()
+                    let off = seen.contains { k, a in
+                        guard let b = settled[k] else { return true }
+                        return zip(a, b).contains { abs($0 - $1) > 1 } || abs(a[2] - a[7]) > 1.5
+                    } || seen.count != settled.count
+                    if off { bad += 1 }
+                    rows.append(["step": name, "shifted": off, "seen": seen, "settled": settled])
+                    step()
+                }
+            }
+        }
+        step()
+    }
+
     /// What using the app costs while the board is on screen: the app's shared state changes (a session moves, a toast,
     /// a nudge) and the mouse moves over the list. Each change is timed until the window has laid out and drawn again.
     static func churn(_ w: NSWindow, _ m: AppModel, out: String) {

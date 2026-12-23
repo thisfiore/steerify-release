@@ -54,6 +54,12 @@ enum TestMacCheck {
                        ("--upload-pack=x", false), ("-x@h:y", false), ("ssh://-oProxyCommand=x/y", false), ("file:///etc", false)] {
             ok("clone \(u): \(v ? "yes" : "no")", TestingBranch.safe(u) == v)
         }
+        ok("needs: only repos and tools it knows", TestMacNeed(wire: ["repo": "a", "origin": "git@github.com:me/a.git", "tools": ["node", "rm -rf ~"]])?.tools == ["node"]
+            && TestMacNeed(wire: ["repo": "a", "origin": "ext::sh -c id"]) == nil && TestMacNeed(wire: ["repo": "a", "origin": "git@github.com:me/a.git"])?.host == "github.com")
+        ok("git's no, in words", TestMacReady.why("fatal: could not read Username for 'https://github.com': terminal prompts disabled") == "not signed in"
+            && TestMacReady.why("remote: Repository not found.") == "this account has no access" && TestMacReady.why("Could not resolve host: github.com") == "no connection")
+        ok("Claude's no, in words", TestMacReady.claudeSays("Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login`") == "the sign-in has run out"
+            && TestMacReady.claudeSays("Not logged in. Please run /login") == "not signed in")
         ok("a token in the address stays home", TestingBranch.clean("https://me:tok3n@github.com/me/app.git") == "https://github.com/me/app.git")
         let good: Msg = ["id": UUID().uuidString, "title": "T", "steps": ["a"], "origin": "https://h/x.git", "branch": "testing", "commit": String(repeating: "a", count: 40)]
         func job(_ k: String, _ v: Any) -> Bool { TestJob(wire: good.merging([k: v]) { _, n in n }) != nil }
@@ -72,12 +78,12 @@ enum TestMacCheck {
         var last = ""
         func show() {
                 let s = role == "station"
-                    ? "code=\(t.code ?? "-") peer=\(t.peer?.name ?? "-") link=\(t.connected) run=\(t.running.map { "\($0.title)#\($0.step)" } ?? "-") paused=\(t.paused)"
-                    : "peer=\(t.peer?.name ?? "-") link=\(t.connected) station=\(t.station.rawValue) count=\(t.countdown.map { String($0.left) } ?? "-") jobs=\(t.jobs.map { "\($0.title):\($0.state.rawValue)\($0.passed.map { "/\($0)" } ?? "")\($0.hold ? "!" : "")" }.joined(separator: ",")) error=\(t.pairError ?? "-")"
+                    ? "code=\(t.code ?? "-") peer=\(t.peer?.name ?? "-") link=\(t.connected) run=\(t.running.map { "\($0.title)#\($0.step)" } ?? "-") paused=\(t.paused) ready=\(TestMacReady.shared.found.map { "\($0.id):\($0.state == .ok ? "ok" : $0.sub)" }.joined(separator: "|"))"
+                    : "peer=\(t.peer?.name ?? "-") link=\(t.connected) station=\(t.station.rawValue) count=\(t.countdown.map { String($0.left) } ?? "-") jobs=\(t.jobs.map { "\($0.title):\($0.state.rawValue)\($0.passed.map { "/\($0)" } ?? "")\($0.hold ? "!" : "")" }.joined(separator: ",")) error=\(t.pairError ?? "-") lacks=\(t.lacks.joined(separator: "|"))"
                 if s != last { last = s; print(s) }
         }
         show()
-        let look = t.objectWillChange.receive(on: DispatchQueue.main).sink { _ in MainActor.assumeIsolated { show() } }
+        let look = t.objectWillChange.merge(with: TestMacReady.shared.objectWillChange).receive(on: DispatchQueue.main).sink { _ in MainActor.assumeIsolated { show() } }
         FileHandle.standardInput.readabilityHandler = { h in
             let d = h.availableData
             if d.isEmpty { h.readabilityHandler = nil; return }
@@ -90,7 +96,9 @@ enum TestMacCheck {
                     case "wait": t.keepWaiting()
                     case "pause": t.setPaused(true)
                     case "resume": t.setPaused(false)
-                    case "tell": print("TELL " + (t.jobs.last.map { TestMac.message($0, mac: t.peer?.name ?? "") } ?? "-"))
+                    case "lock": t.screen(locked: true)
+                    case "unlock": t.screen(locked: false)
+                    case "tell": print("TELL " + (t.jobs.last { $0.state != .waiting }.map { TestMac.message($0, mac: t.peer?.name ?? "") } ?? "-"))
                     default: break
                     }
                 } }

@@ -18,7 +18,7 @@ struct ContentView: View {
 
     private var density: TopBarDensity {
         guard let p = model.project else { return .full }
-        return .of(width: windowWidth, name: p.name, updateReady: model.updateReady, webBoard: p.port > 0)
+        return .of(width: windowWidth, name: p.name, updateReady: model.updateReady)
     }
 
     var body: some View {
@@ -127,9 +127,9 @@ struct ContentView: View {
         }
         .blackTitleBar()          // black top bar with the Mac's blur (TitleBar.swift)
         .toolbar {
-            ToolbarItem(placement: .navigation) { ProjectSwitcher(density: density) }
+            ToolbarItem(placement: .navigation) { ProjectSwitcher(density: density).keepsTopBarAligned() }
             ToolbarItem(placement: .principal) {
-                HStack(spacing: 10) { Wordmark(compact: density > .full); if model.updateReady { RestartToUpdate() } }.fixedSize()
+                HStack(spacing: 10) { Wordmark(compact: density > .full); if model.updateReady { RestartToUpdate() } }.keepsTopBarAligned()
             }
             // Reload sits left of + Request; the new-session menu is gone from here (the session panel has it),
             // request r261123-135229.
@@ -141,12 +141,7 @@ struct ContentView: View {
                     NextUp(density: density)
                     Button { model.reloadBoard() } label: { Image(systemName: "arrow.clockwise") }.help("Reload board (⌘R)")
                     NewRequestButton()
-                }.fixedSize()
-            }
-            if (model.project?.port ?? 0) > 0 {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { model.openWebBoard() } label: { Image(systemName: "safari") }.help("Open the web board in the browser")
-                }
+                }.keepsTopBarAligned()
             }
         }
     }

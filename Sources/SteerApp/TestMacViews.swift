@@ -55,12 +55,12 @@ struct PairCode: View {
 }
 
 @MainActor private func words(_ t: TestMac) -> (String, Color) {
-    guard t.connected else { return ("off", Brand.mute) }
+    guard t.connected else { return t.unpaired ? ("not paired", Brand.amber) : ("off", Brand.mute) }
     switch t.station {
     case .paused: return ("paused", Brand.amber)
     case .locked: return ("locked", Brand.amber)
     case .busy: return ("testing", Brand.green)
-    case .idle: return ("ready", Brand.green)
+    case .idle: return t.lacks.isEmpty ? ("ready", Brand.green) : ("\(t.lacks.count) missing", Brand.amber)
     }
 }
 
@@ -114,6 +114,7 @@ struct TestMacPanel: View {
                 Text(t.connected ? "Tests from your sessions run there." : "Open Steerify on it. Until then tests run here, in the background.")
                     .font(.system(size: S(12))).foregroundStyle(Brand.ink).fixedSize(horizontal: false, vertical: true)
             }
+            TestMacLacks()
             ForEach(t.waiting) { j in
                 HStack(spacing: 8) {
                     Circle().fill(Brand.amber).frame(width: 6, height: 6)
@@ -138,6 +139,24 @@ struct LivePicture: View {
         }
         .aspectRatio(t.frame.map { $0.size.width / max($0.size.height, 1) } ?? 1.6, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).stroke(Brand.line2))
+    }
+}
+
+/// On your Mac: what the Test Mac still needs, before a test fails for it. The buttons to fix it are on its own screen.
+struct TestMacLacks: View {
+    @ObservedObject private var t = TestMac.shared
+    var body: some View {
+        if t.connected, !t.lacks.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(t.lacks, id: \.self) { l in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("!").font(.system(size: 13, weight: .bold)).foregroundStyle(Brand.amber)
+                        Text(l).font(.system(size: 12)).foregroundStyle(Brand.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Text("Fix it on \(t.peer?.name ?? "the Test Mac"): its waiting screen has a button for each.").font(.system(size: 11)).foregroundStyle(Brand.mute).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 
@@ -357,8 +376,10 @@ private struct DeskSetup: View {
                     Button("Disconnect") { t.forget(); t.findNearby(true) }.buttonStyle(CardButton())
                 }
                 Text(t.connected ? "Tests that open windows, screenshots and films run there. Results come back to the session that asked."
+                                 : t.unpaired ? "It shows a code: it no longer knows this Mac. Press Disconnect here, then type that code."
                                  : "Open Steerify on it, on the same network. Until then tests run here, in the background, after a 10 s countdown.")
                     .font(.system(size: 12)).foregroundStyle(Brand.mute).fixedSize(horizontal: false, vertical: true)
+                TestMacLacks()
             }
             Button(byAddress ? "Hide the address" : "Not on the same network?") { byAddress.toggle() }.buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(Brand.amber).pointerStyle(.link)
             if byAddress {
@@ -375,8 +396,6 @@ private struct DeskSetup: View {
 /// The Test Mac: its code, and what it still needs to test on its own.
 struct StationSetup: View {
     @ObservedObject private var t = TestMac.shared
-    @ObservedObject private var perms = PermissionStore.shared
-    @State private var clicks = AXIsProcessTrusted()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -400,18 +419,7 @@ struct StationSetup: View {
                 }
                 if let e = t.pairError { Text(e).font(.system(size: 11.5)).foregroundStyle(Brand.red) }
             }
-            VStack(alignment: .leading, spacing: 0) {
-                Text("READY TO TEST?").font(Brand.label(8)).tracking(0.8).foregroundStyle(Brand.mute).padding(.bottom, 6)
-                row("Screen Recording", "pictures and films", perms.states[.screen] == .on, "Allow") { Task { await Permission.screen.request(); await perms.refresh() } }
-                row("Accessibility", "Claude clicks and types", clicks, "Allow") {
-                    clicks = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-                }
-                row("Files", "Desktop, Documents, Downloads", perms.states[.files] == .on, "Allow") { Task { await Permission.files.request(); await perms.refresh() } }
-                row("Claude Code signed in", t.claudeReady == nil ? "checking" : "it tests with this Mac's account", t.claudeReady == true, "Check again") { t.checkClaude() }
-                row("Unlocked", "it stays awake by itself; turn off the lock in System Settings", !t.locked, "Open") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Lock-Screen-Settings.extension")!)
-                }
-            }
+            TestMacReadyList()
             Text("Projects are cloned here at their first test, with this Mac's own git sign-in. Files git ignores (.env, keys) never travel: put them in the project's folder once.")
                 .font(.system(size: 11)).foregroundStyle(Brand.mute).fixedSize(horizontal: false, vertical: true)
             Button("Show the projects folder") {
@@ -420,21 +428,8 @@ struct StationSetup: View {
                 NSWorkspace.shared.open(d)
             }.buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(Brand.amber).pointerStyle(.link)
         }
-        .task { await perms.refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in clicks = AXIsProcessTrusted(); t.checkClaude(); Task { await perms.refresh() } }
-    }
-
-    private func row(_ title: String, _ sub: String, _ ok: Bool, _ action: String, _ go: @escaping () -> Void) -> some View {
-        HStack(spacing: 9) {
-            Text(ok ? "✓" : "!").font(.system(size: 13, weight: .bold)).foregroundStyle(ok ? Brand.green : Brand.amber).frame(width: 12)
-            Text(title).font(.system(size: 12.5)).foregroundStyle(Brand.ink)
-            Text(sub).font(.system(size: 11)).foregroundStyle(Brand.mute).lineLimit(1)
-            Spacer()
-            if ok { Text("on").font(.system(size: 11.5)).foregroundStyle(Brand.mute) }
-            else { Button(action, action: go).buttonStyle(CardButton()) }
-        }
-        .padding(.vertical, 7)
-        .overlay(alignment: .top) { Rectangle().fill(Brand.line).frame(height: 1) }
+        .onAppear { TestMacReady.shared.check() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in TestMacReady.shared.check() }
     }
 }
 

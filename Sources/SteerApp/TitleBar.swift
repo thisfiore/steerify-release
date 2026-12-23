@@ -6,6 +6,38 @@ import AppKit
 /// vibrancy view (+ a black tint) under the toolbar items. Attach once with `.blackTitleBar()`.
 extension View {
     func blackTitleBar() -> some View { background(BlackTitleBar()) }
+
+    /// On each toolbar item: when it changes size (another project, a narrower window, a new count) the bar is laid
+    /// out again. macOS keeps the old positions otherwise, until the mouse passes over them: the project name ended
+    /// up over the window's buttons, the right group past the edge (request r261223-162518).
+    func keepsTopBarAligned() -> some View {
+        fixedSize().onGeometryChange(for: CGSize.self) { $0.size } action: { _ in TopBarLayout.settle() }
+    }
+}
+
+@MainActor enum TopBarLayout {
+    fileprivate static weak var window: NSWindow?
+    private static var pending = false
+
+    /// Once the change has reached the toolbar, and again when it has finished moving its items.
+    static func settle() {
+        guard !pending else { return }
+        pending = true
+        DispatchQueue.main.async { layout() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { pending = false; layout() }
+    }
+
+    private static func layout() {
+        guard let bar = window?.standardWindowButton(.closeButton)?.superview?.superview else { return }
+        func visit(_ v: NSView) {
+            let kind = String(describing: type(of: v))
+            let item = kind.contains("ToolbarItemHostingView")
+            if item || kind.contains("NSToolbar") { v.invalidateIntrinsicContentSize(); v.needsUpdateConstraints = true; v.needsLayout = true }
+            if !item { v.subviews.forEach(visit) }
+        }
+        visit(bar)
+        bar.layoutSubtreeIfNeeded()
+    }
 }
 
 private struct BlackTitleBar: NSViewRepresentable {
@@ -15,6 +47,7 @@ private struct BlackTitleBar: NSViewRepresentable {
     final class Probe: NSView {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            if let window { TopBarLayout.window = window }
             apply()
             // The toolbar is rebuilt when the window first lays out: apply again once it has settled.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.apply() }

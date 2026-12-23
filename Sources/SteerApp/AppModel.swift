@@ -260,12 +260,6 @@ final class AppModel: ObservableObject {
         return b
     }
 
-    /// The project's own HTML board, in the browser (older setups / sharing).
-    func openWebBoard() {
-        guard let p = project, p.port > 0 else { return }
-        BoardServers.shared.ensure(p) { ok in if ok { NSWorkspace.shared.open(URL(string: "http://127.0.0.1:\(p.port)/")!) } }
-    }
-
     init() {
         projects = ProjectStore.load()
         ProjectIcons.shared.refresh(projects)

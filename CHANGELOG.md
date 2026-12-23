@@ -2,6 +2,12 @@
 
 Every Steerify release, newest first. Downloads: https://github.com/thisfiore/steerify-release/releases · with pictures: https://steerify.dev/releases.html
 
+## 0.5.37 · 2026-12-23
+
+### In the app
+
+- **Top bar stays aligned, filters never cut** — Top bar stays in place · Filters no longer cut left · Old web board button removed
+
 ## 0.5.36 · 2026-12-23
 
 ### In the app

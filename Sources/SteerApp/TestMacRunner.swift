@@ -149,7 +149,7 @@ final class TestMacRunner {
         if !FileManager.default.fileExists(atPath: dir.appendingPathComponent(".git").path) {
             try? FileManager.default.createDirectory(at: dir.deletingLastPathComponent(), withIntermediateDirectories: true)
             let c = git(["clone", "--quiet", "--no-checkout", "--filter=blob:none", "--", job.origin, dir.path])
-            if !c.ok { return "The Test Mac can't get \(job.repo): \(c.out.suffix(300)). Sign in to git on that Mac once." }
+            if !c.ok { return "The Test Mac can't get \(job.repo): \(c.out.suffix(300)). Its waiting screen shows what is missing, with a button to fix it." }
         }
         let f = git(["-C", dir.path, "fetch", "--quiet", "--no-tags", "origin", "refs/heads/" + job.branch])
         if !f.ok { return "The Test Mac can't get the branch \(job.branch): \(f.out.suffix(300))" }

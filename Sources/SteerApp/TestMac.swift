@@ -32,6 +32,7 @@ final class TestMac: ObservableObject {
     @Published private(set) var peer: TestMacPeer?                 // the paired Mac, on either side
     enum StationState: String { case idle, busy, paused, locked }
     @Published private(set) var station: StationState = .idle
+    @Published private(set) var lacks: [String] = []               // what the Test Mac still needs, in words
     @Published private(set) var jobs: [TestJob] = []
     @Published private(set) var line: String?                      // what Claude does there now
     @Published private(set) var frame: NSImage?                    // the live picture
@@ -43,7 +44,8 @@ final class TestMac: ObservableObject {
     @Published private(set) var nearby: [TestMacNet.Found] = []
     @Published private(set) var pairingWith: String?
     @Published var pairError: String?
-    private var finder: NWBrowser?, browser: NWBrowser?
+    @Published private(set) var unpaired = false                    // it shows a code: it no longer knows this Mac
+    private var finder: NWBrowser?, browser: NWBrowser?, asker: NWBrowser?
     private var place: NWEndpoint?
     private var tries = 0
     private var handles: [String: FileHandle] = [:]
@@ -56,7 +58,6 @@ final class TestMac: ObservableObject {
     @Published private(set) var next: [String] = []
     @Published private(set) var paused = false
     @Published private(set) var locked = false
-    @Published private(set) var claudeReady: Bool?
     private var runner: TestMacRunner?
     private var pairListener: NWListener?, listener: NWListener?
     private var pairing: TestMacPairing?, pairWire: TestMacWire?
@@ -103,9 +104,10 @@ final class TestMac: ObservableObject {
         for b in [finder, browser] { b?.cancel() }
         pairListener = nil; listener = nil; finder = nil; browser = nil; code = nil; pairing = nil; nearby = []; place = nil
         pairWire?.close(); wire?.close(); wire = nil; connected = false; countdown = nil; peer = nil
+        listenForCode(false)
         observers.forEach { DistributedNotificationCenter.default().removeObserver($0) }; observers = []
         if let o = wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(o); wakeObserver = nil }
-        keepAwake()
+        keepAwake(); TestMacReady.shared.stop(); lacks = []
         TestMacStation.shared.update()
     }
 
@@ -115,6 +117,7 @@ final class TestMac: ObservableObject {
     private func look() {
         browser?.cancel(); browser = nil
         guard role == .desk, let p = peer else { return }
+        listenForCode(!connected)
         browser = TestMacNet.browse(TestMacNet.testService) { [weak self] found in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -126,16 +129,36 @@ final class TestMac: ObservableObject {
         connect()
     }
 
+    /// While it is away: does it show a code? Then no connection can work until it is typed here.
+    private func listenForCode(_ on: Bool) {
+        guard on, let p = peer else { asker?.cancel(); asker = nil; unpaired = false; return }
+        guard asker == nil else { return }
+        asker = TestMacNet.browse(TestMacNet.pairService) { [weak self] f in
+            MainActor.assumeIsolated { if let self, !self.connected { self.unpaired = f.contains { $0.id == p.id } } }
+        }
+    }
+
+    /// Why the Test Mac can't take a test now, for the session that asked.
+    var away: String {
+        if connected { return station == .locked ? "it is locked: on it, set Require password to Never in Lock Screen settings" : "it is paused" }
+        if unpaired { return "it no longer knows this Mac and shows a code: Settings › Test Mac, Disconnect, then type that code" }
+        if place != nil { return "it is on the network but does not answer: is Steerify allowed under System Settings › Privacy & Security › Local Network, on both Macs?" }
+        return "Steerify is not open on it, or it is not on this network"
+    }
+
+    static let patience = TestMacNet.loopback == nil ? 10.0 : 3.0       // seconds for a connection to be made
+
     private func connect() {
         guard role == .desk, wire == nil, let p = peer, let to = place ?? p.address.flatMap(TestMacNet.endpoint), let key = TestMacStore.key(.desk) else { return }
         let w = TestMacWire(NWConnection(to: to, using: TestMacNet.parameters(key)))
         wire = w
-        w.onReady = { [weak self] in MainActor.assumeIsolated { self?.tries = 0; w.send(TestMacMessage("hello", ["name": TestMacStore.myName])) } }
+        w.onReady = { [weak self] in MainActor.assumeIsolated { self?.tries = 0; w.send(TestMacMessage("hello", ["name": TestMacStore.myName])); self?.sendNeeds(w) } }
         w.onMessage = { [weak self] m in MainActor.assumeIsolated { self?.fromStation(m) } }
         w.onEnd = { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.wire === w else { return }
                 self.wire = nil; self.connected = false; self.frame = nil
+                self.listenForCode(true)
                 self.closeFiles()
                 self.pump()
                 // Three tries, then only a sign of life (Bonjour, waking up, a new job) starts again.
@@ -144,6 +167,20 @@ final class TestMac: ObservableObject {
             }
         }
         w.start()
+        // One that never gets anywhere (macOS blocks the local network, a Mac that stopped answering) reports no error at
+        // all, and while it hangs nothing else can connect: give it up, so the next try can.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { [weak self, weak w] in
+            MainActor.assumeIsolated { if let w, let self, self.wire === w, !w.ready { w.close() } }
+        }
+    }
+
+    /// The repos a test may come from and the tools they ask for: the Test Mac checks it has them (TestMacReady).
+    private func sendNeeds(_ w: TestMacWire) {
+        let projects = model?.projects ?? (ProcessInfo.processInfo.environment["STEERIFY_WORKSPACES"] == nil ? [] : ProjectStore.load())
+        Task {
+            let n = await Task.detached(priority: .utility) { TestMacNeed.all(projects) }.value
+            if self.wire === w { w.send(TestMacMessage("needs", ["repos": n.map(\.wire)])) }
+        }
     }
 
     private func fromStation(_ m: TestMacMessage) {
@@ -151,9 +188,10 @@ final class TestMac: ObservableObject {
         switch m.type {
         case "status":
             station = StationState(rawValue: m.head["state"] as? String ?? "") ?? .idle
+            lacks = (m.head["missing"] as? [String] ?? []).prefix(20).map { String($0.prefix(160)) }
             let has = m.head["job"] as? String
             if !connected {
-                connected = true
+                connected = true; listenForCode(false)
                 // It restarted, or gave the job back: what it no longer has goes first in line again.
                 for j in jobs where j.state == .running && j.id != has { change(j.id) { $0.state = .waiting; $0.step = 0; $0.started = nil } }
                 if panelOpen || bigOpen { wire?.send(TestMacMessage("watch", ["on": true])) }
@@ -267,7 +305,8 @@ final class TestMac: ObservableObject {
         if countdown?.job == id { countdown = nil }
         guard let j = jobs.first(where: { $0.id == id }), j.open else { return }
         if j.state == .running { wire?.send(TestMacMessage("stop", ["id": id])) }
-        change(id) { $0.state = .here; $0.ended = Date().timeIntervalSince1970 }
+        let why = available ? nil : away
+        change(id) { $0.state = .here; $0.ended = Date().timeIntervalSince1970; $0.note = why }
         tellSessions(); pump()
     }
     func stop(_ id: String) {
@@ -282,11 +321,11 @@ final class TestMac: ObservableObject {
         let steps = j.steps.enumerated().map { "\($0.offset + 1)) \($0.element)" }.joined(separator: " ")
         switch j.state {
         case .here:
-            return "Steerify: \(mac) can't take the test \"\(j.title)\", so run it yourself on this Mac, in the background: invisible or off screen first, "
+            return "Steerify: \(mac) can't take the test \"\(j.title)\"\(j.note.map { " (\($0))" } ?? ""), so run it yourself on this Mac, in the background: invisible or off screen first, "
                 + "and a window that really must open stays behind the user's windows, never in front, never focused. "
                 + "Leave out a step that can't be done that way and say so in the delivery. Steps: \(steps)"
         case .stopped: return "Steerify: the user stopped the test \"\(j.title)\" on \(mac). Don't send it again unless they ask."
-        case .failed: return "Steerify: the test \"\(j.title)\" did not finish on \(mac): \(j.note ?? "no result"). What there is: \(j.out.path)"
+        case .failed: return "Steerify: the test \"\(j.title)\" did not finish on \(mac): \((j.note ?? "no result").trimmingCharacters(in: CharacterSet(charactersIn: ". "))). What there is: \(j.out.path)"
         default:
             return "Steerify: \(mac) finished the test \"\(j.title)\": \(j.passed ?? 0) of \(j.steps.count) steps fine. Read \(j.out.path)/result.json and open the pictures in that folder"
                 + (j.film ? " (film.mov is the recording)" : "") + ". Fix what failed and test again, or deliver with these pictures (copy them into the board's img folder)."
@@ -355,6 +394,7 @@ final class TestMac: ObservableObject {
     }
     func forget() {
         _ = TestMacStore.set(role == .desk ? .desk : .station, nil, key: nil)
+        listenForCode(false)
         peer = nil; wire?.close(); wire = nil; connected = false; countdown = nil
         browser?.cancel(); browser = nil; listener?.cancel(); listener = nil
         if role == .station { runner?.stop(); showCode() }
@@ -368,24 +408,19 @@ final class TestMac: ObservableObject {
         let d = DistributedNotificationCenter.default()
         for (n, on) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
             observers.append(d.addObserver(forName: Notification.Name(n), object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.locked = on; self?.sendStatus() }
+                MainActor.assumeIsolated { if TestMacNet.loopback == nil { self?.screen(locked: on) } }
             })
         }
-        locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
-        checkClaude()
+        // A test run (loopback) says itself when it is locked, whatever the screen it runs on does.
+        locked = TestMacNet.loopback == nil && (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
+        TestMacReady.shared.changed = { [weak self] in self?.sendStatus() }
+        TestMacReady.shared.start()
         if peer == nil { showCode() } else { listen() }
         keepAwake()
         TestMacStation.shared.update()
     }
-    func checkClaude() {
-        let path = ProcessInfo.processInfo.environment["STEERIFY_TESTMAC_CLAUDE"] == nil ? nil : "test"
-        guard path == nil else { claudeReady = true; return }
-        DispatchQueue.global(qos: .utility).async {
-            let out = CloudRoutine.claudePath().flatMap { CloudRoutine.run($0, ["auth", "status"], timeout: 15) } ?? ""
-            let ok = ((try? JSONSerialization.jsonObject(with: Data(out.utf8))) as? [String: Any])?["loggedIn"] as? Bool ?? false
-            DispatchQueue.main.async { self.claudeReady = ok }
-        }
-    }
+
+    func screen(locked on: Bool) { locked = on; sendStatus() }
 
     /// Shows a code and answers whoever types it. One try per code: a wrong or broken-off attempt makes a new one.
     func showCode() {
@@ -451,7 +486,8 @@ final class TestMac: ObservableObject {
     private var state: StationState { paused ? .paused : locked ? .locked : running != nil || toSend != nil ? .busy : .idle }
     private func sendStatus() {
         guard role == .station else { return }
-        wire?.send(TestMacMessage("status", ["state": state.rawValue, "job": running?.id ?? toSend?.id ?? ""]))
+        wire?.send(TestMacMessage("status", ["state": state.rawValue, "job": running?.id ?? toSend?.id ?? "",
+                                               "missing": TestMacReady.shared.missing.map { "\($0.title): \($0.sub)" }]))
     }
 
     private func fromDesk(_ m: TestMacMessage) {
@@ -465,6 +501,7 @@ final class TestMac: ObservableObject {
             guard state == .idle else { return sendStatus() }
             next = m.head["next"] as? [String] ?? []
             run(j)
+        case "needs": TestMacReady.shared.told((m.head["repos"] as? [[String: Any]] ?? []).prefix(24).compactMap(TestMacNeed.init(wire:)))
         case "next": next = m.head["next"] as? [String] ?? []
         case "stop": if running?.id == m.head["id"] as? String { runner?.stop() }
         case "watch": watching = m.head["on"] as? Bool ?? false; film()
@@ -494,9 +531,10 @@ final class TestMac: ObservableObject {
             if !(self.paused && s == .stopped) { self.toSend = (j.id, s, note) }      // paused: your Mac puts it back in line
             self.sendStatus(); self.sendResult()
             TestMacStation.shared.update()
+            if s == .failed { TestMacReady.shared.check(fresh: true) }
         }
         sendStatus()
-        TestMacStation.shared.update()
+        TestMacStation.shared.update(); TestMacStation.shared.clear()
         r.start()
     }
 
@@ -565,7 +603,9 @@ final class TestMac: ObservableObject {
         }
         let pic = ProcessInfo.processInfo.environment["STEERIFY_TESTMAC_DEMO_PIC"].flatMap { NSImage(contentsOfFile: $0) }
         switch what {
-        case "code": role = .station; peer = nil; code = "482917"; claudeReady = true
+        case "code": role = .station; peer = nil; code = "482917"; TestMacReady.shared.demo(ok: true)
+        case "ready", "missing": role = .station; peer = TestMacPeer(id: "demo", name: "MacBook", address: nil, at: ""); connected = true; TestMacReady.shared.demo(ok: what == "ready")
+        case "lacks": peer = p; connected = true; lacks = ["GitHub: not signed in, can't open tiny-todo, tiny-site", "Node: tiny-site needs it"]
         case "nearby": role = .desk; peer = nil; nearby = [.init(id: "demo", name: "Studio", endpoint: .hostPort(host: "127.0.0.1", port: 9))]
         case "station": role = .station; peer = TestMacPeer(id: "demo", name: "MacBook", address: nil, at: ""); connected = true
             running = job("Add a due date", .running, step: 3, nil); next = ["Filter: Active", "Export"]; runLine = "Pick Friday in the calendar"
