@@ -15,7 +15,7 @@ enum Brand {
     static let bg = Color(hex: 0x07080a), panel = Color(hex: 0x111318), panel2 = Color(hex: 0x171a20)
     static let line = Color(hex: 0x23262e), line2 = Color(hex: 0x343944)
     static let ink = Color(hex: 0xece8dc), mute = Color(hex: 0x8f8a7d), cream = Color(hex: 0xf2e8cf)
-    static let amber = Color(hex: 0xffb020), amberDim = Color(hex: 0x2a2110)
+    static let amber = Color(hex: 0xffb020), amberDim = Color(hex: 0x2a2110), amberInk = Color(hex: 0x1a1200)
     static let green = Color(hex: 0x4ade80), red = Color(hex: 0xf87171), blue = Color(hex: 0x8fb0ff)
     /// Your turn on the board (a test, a choice, a release waits on you).
     static let violet = Color(hex: 0xc4a7ff)
@@ -79,6 +79,8 @@ struct PixelIcon: View {
         "check": [".........", "........#", ".......##", "#.....##.", "##...##..", ".##.##...", "..###....", "...#.....", "........."],
         "copy": ["######...", "#....#...", "#..######", "#..#....#", "#..#....#", "####....#", "...#....#", "...#....#", "...######"],
         "phone": ["..#####..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#.#.#..", "..#####.."],
+        "mac": ["#########", "#.......#", "#.......#", "#.......#", "#.......#", "#########", ".........", "...###...", "..#####.."],
+        "jump": [".........", "#...#....", "##..##...", "###.###..", "#######..", "###.###..", "##..##...", "#...#....", "........."],
     ]
     var body: some View {
         Canvas { ctx, sz in

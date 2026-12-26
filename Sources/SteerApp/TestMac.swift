@@ -611,6 +611,7 @@ final class TestMac: ObservableObject {
         case "nearby": role = .desk; peer = nil; nearby = [.init(id: "demo", name: "Studio", endpoint: .hostPort(host: "127.0.0.1", port: 9))]
         case "station": role = .station; peer = TestMacPeer(id: "demo", name: "MacBook", address: nil, at: ""); connected = true
             running = job("Add a due date", .running, step: 3, nil); next = ["Filter: Active", "Export"]; runLine = "Pick Friday in the calendar"
+        case "idle", "locked", "off": role = .desk; peer = p; connected = what != "off"; station = what == "locked" ? .locked : .idle; lacks = []
         case "live", "away":
             let s = m.sessions.filter { $0.kind == .claude }
             peer = p

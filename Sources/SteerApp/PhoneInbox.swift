@@ -190,10 +190,19 @@ extension AppModel {
             answers.append((ref, { c in                // same as BoardStore.setChoice
                 BoardStore.startRevision(&c, revisedAt: dec.revisedAt)
                 c["pick"] = pick
-                // The new pick is no longer something to blend in.
+                // Blend in from the phone: its list is the whole blend. An older phone sends none: the one here stays,
+                // without the new pick (it is no longer something to blend in).
+                if let m = it["mix"] as? [String] { c["mix"] = m.filter { x in x != pick && dec.options.contains { $0.id == x } } }
                 if let m = (c["mix"] as? [String])?.filter({ $0 != pick }) { c["mix"] = m.isEmpty ? nil : m }
                 if !note.isEmpty { c["note"] = note }
                 c["parked"] = nil
+            }))
+        case "mockup":     // Looks right on a mockup (ref = its id, v = the version seen), same as BoardStore.setMockup
+            guard let m = b.mockup(ref) else { return "Mockup not on the board: \(ref)" }
+            guard let v = it["v"] as? Int, v == m.current?.v else { return "A newer version of this mockup is out: look at it first" }
+            answers.append(("mockup:" + ref, { c in
+                c["pick"] = pick; c["v"] = v
+                if !note.isEmpty { c["note"] = note }
             }))
         case "deckSend":   // Confirm on a deck's Review page (ref = the deck id): the asking session now hears the set
             guard let deck = b.deck(ref) else { return "Deck not on the board: \(ref)" }
@@ -226,7 +235,9 @@ extension AppModel {
         case "pin":     // a note pinned on a picture (test:<id> or choice:<id>), same shape as BoardStore.addPin
             guard let img = it["img"] as? String, let x = it["x"] as? Double, let y = it["y"] as? Double, !note.isEmpty else { return "Pin without a place or a note" }
             let key = BoardStore.key(for: ref)
-            let v = ref.hasPrefix("test:") ? b.ships.first { "test:" + $0.id == ref }?.version : nil
+            let v = ref.hasPrefix("test:") ? b.ships.first { "test:" + $0.id == ref }?.version
+                : ref.hasPrefix("mockup:") ? it["v"] as? Int ?? b.mockup(String(ref.dropFirst(7)))?.current?.v : nil
+            if ref.hasPrefix("mockup:"), v == nil { return "Mockup not on the board: \(ref)" }
             if ref.hasPrefix("test:"), v == nil { return "Not on To test: \(ref)" }
             if ref.hasPrefix("choice:"), !b.decisions.contains(where: { "choice:" + $0.id == ref }) { return "Choice not on the board: \(ref)" }
             answers.append((key, { c in
@@ -379,7 +390,7 @@ enum BoardPublish {
            let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], o["cloud"] != nil { BoardScript.install(boardDir) }
         // proto/: some boards (SB) keep their choice prototypes there instead of protos/.
         let paths = files.map(path).filter { FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent($0)) }
-            + [path("img"), path("protos"), path("proto"), path("kit")].filter { FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent($0)) }
+            + [path("img"), path("protos"), path("proto"), path("kit"), path("mockups")].filter { FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent($0)) }
         _ = Git.run(root, ["add", "--"] + paths)
         let staged = (Git.run(root, ["diff", "--cached", "--name-only", "--"] + paths) ?? "").isEmpty == false
         if staged { _ = Git.run(root, ["commit", "-q", "-m", "Board: synced for the iPhone", "--"] + paths) }
@@ -416,6 +427,23 @@ enum PicturesBranch {
             for o in d["options"] as? [[String: Any]] ?? [] {
                 if let s = o["shot"] as? String { out.insert(s) }
                 if let pr = o["proto"] as? String, let f = pr.split(separator: "?").first { out.insert(String(f)) }
+            }
+        }
+        // Mockups (the iPhone's "Mockups to approve"): each one's mockup.json and every file next to its latest screens.
+        let fm = FileManager.default
+        func inBoard(_ p: String) -> String { (boardDir as NSString).appendingPathComponent(p) }
+        for id in (try? fm.contentsOfDirectory(atPath: inBoard("mockups"))) ?? [] {
+            guard let m = json("mockups/\(id)/mockup.json"),
+                  let last = (m["versions"] as? [[String: Any]] ?? []).max(by: { ($0["v"] as? Int ?? 0) < ($1["v"] as? Int ?? 0) }) else { continue }
+            out.insert("mockups/\(id)/mockup.json")
+            for s in last["screens"] as? [[String: Any]] ?? [] {
+                if let p = (s["proto"] ?? s["img"]) as? String, let f = p.split(separator: "?").first { out.insert(String(f)) }
+                guard let f = (s["file"] as? String)?.split(separator: "?").first else { continue }
+                let folder = ("mockups/\(id)/" + f as NSString).deletingLastPathComponent
+                for x in (try? fm.contentsOfDirectory(atPath: inBoard(folder))) ?? [] {
+                    var isDir: ObjCBool = false
+                    if !x.hasPrefix("."), fm.fileExists(atPath: inBoard(folder + "/" + x), isDirectory: &isDir), !isDir.boolValue { out.insert(folder + "/" + x) }
+                }
             }
         }
         return out.filter { !$0.hasPrefix("http") && !$0.contains("..") }.sorted()

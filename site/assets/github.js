@@ -27,7 +27,8 @@
     const d = { at: Date.now(), cask: cask.status === 'fulfilled' };
     if (repo.status === 'fulfilled') d.stars = repo.value.stargazers_count;
     if (rels.status === 'fulfilled') {
-      const dmg = (r) => r.assets.find((a) => /\.dmg$/.test(a.name));
+      // Steerify.dmg first: the versioned file is what the app's own updates download, so HQ can tell new installs from updates.
+      const dmg = (r) => r.assets.find((a) => a.name === 'Steerify.dmg') || r.assets.find((a) => /\.dmg$/.test(a.name));
       const r = rels.value.find((x) => !x.draft && dmg(x));
       if (r) { const a = dmg(r); d.dmg = a.browser_download_url; d.version = r.tag_name.replace(/^v/, ''); d.mb = (a.size / 1048576).toFixed(1); d.pre = r.prerelease; }
     }

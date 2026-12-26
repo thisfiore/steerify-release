@@ -16,7 +16,7 @@ import Foundation
 struct FeedbackItem {
     let id, kind, title, text, page, version, source, agent, context, at: String
     let name, email: String
-    let hasShot: Bool
+    let hasShot, hasLog: Bool
 
     init?(_ o: [String: Any]) {
         guard let id = o["id"] as? String, !id.isEmpty else { return nil }
@@ -25,7 +25,7 @@ struct FeedbackItem {
         source = s("source"); agent = s("agent"); context = s("context"); at = s("at")
         let r = o["reporter"] as? [String: Any] ?? [:]
         name = (r["name"] as? String) ?? ""; email = (r["email"] as? String) ?? ""
-        hasShot = (o["shot"] as? Bool) ?? false
+        hasShot = (o["shot"] as? Bool) ?? false; hasLog = (o["log"] as? Bool) ?? false
     }
 
     var requestKind: RequestKind { kind == "bug" ? .fix : kind == "question" ? .question : .feature }
@@ -145,7 +145,12 @@ extension AppModel {
                         if !known.contains(i.id) {
                             var shot: (Data, String)? = nil
                             if i.hasShot { shot = await FeedbackInbox.call("GET", api + "/shot/\(i.id)", secret: sec) }
-                            fileFeedback(i, slug: slug, in: p, shot: shot)
+                            var log: Data? = nil
+                            if i.hasLog {   // not here yet (a slow line): the item stays on the relay for the next run, never acked without its log
+                                guard let l = await FeedbackInbox.call("GET", api + "/log/\(i.id)", secret: sec) else { continue }
+                                log = l.0
+                            }
+                            fileFeedback(i, slug: slug, in: p, shot: shot, log: log)
                         }
                         filed.append(i.id)
                     }
@@ -205,7 +210,7 @@ extension AppModel {
     }
 
     /// One item → one filed request (no session starts: you look first, as for GitHub issues).
-    private func fileFeedback(_ i: FeedbackItem, slug: String, in p: Project, shot: (Data, String)?) {
+    private func fileFeedback(_ i: FeedbackItem, slug: String, in p: Project, shot: (Data, String)?, log: Data? = nil) {
         let id = RequestLog.newId() + "-fb" + String(i.id.suffix(6))   // two in the same second stay two
         var imgs: [String] = []
         if let (d, type) = shot, d.count < 10_000_000, type.hasPrefix("image/") {
@@ -215,6 +220,14 @@ extension AppModel {
             let r = "\(rel)/\(id)-1.\(ext)"
             if (try? d.write(to: URL(fileURLWithPath: (p.boardDir as NSString).appendingPathComponent(r)))) != nil { imgs.append(r) }
         }
+        // What the app sent with it (a conversation, its steps): a file of the request, next to its screenshot
+        var files: [String] = []
+        if let log, !log.isEmpty {
+            let rel = "img/requests"
+            try? FileManager.default.createDirectory(atPath: (p.boardDir as NSString).appendingPathComponent(rel), withIntermediateDirectories: true)
+            let f = "\(rel)/\(id)-log.md"
+            if (try? log.write(to: URL(fileURLWithPath: (p.boardDir as NSString).appendingPathComponent(f)))) != nil { files.append(f) }
+        }
         let b = board(for: p)
         let t = RequestTriage.classify(i.requestText, chapters: b.triageChapters, context: nil, lessons: TriageLessons.load(p.boardDir))
         let who = i.fromAgent ? "agent \(i.agent.isEmpty ? i.name : i.agent)" : (i.name.isEmpty ? "someone" : i.name)
@@ -222,6 +235,7 @@ extension AppModel {
             r["at"] = i.at.isEmpty ? RequestLog.now() : i.at; r["text"] = i.requestText; r["title"] = i.title
             r["kind"] = i.requestKind.rawValue; r["guess"] = i.requestKind.rawValue; r["chapter"] = t.chapter
             r["imgs"] = imgs; r["status"] = "filed"; r["became"] = [String](); r["area"] = b.areas.first?.key
+            if !files.isEmpty { r["files"] = files }
             r["client"] = "feedback"; r["feedback"] = i.id; r["source"] = i.source
             r["reporter"] = ["name": i.name, "email": i.email]
             r["context"] = "feedback:\(slug)"; r["contextTitle"] = "Feedback form · \(who)"

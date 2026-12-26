@@ -39,9 +39,25 @@ DIRTY=$(git status --porcelain --untracked-files=no -- . ':!.steerify')
 [ -z "$DIRTY" ] || die "the release copy is not clean:\n$DIRTY"
 git fetch -q origin main && git rebase -q origin/main || die "main does not rebase on origin/main: resolve it in $STEERIFY_RELEASE_MAIN first"
 
+# 1a. Where the checks run: the test plan (steerify.json → testPlan) puts speed and views on the Test Mac (mac-mini).
+#     They run there BEFORE this script: the Ship button sends them, or the shipping session with test_on_mac part speed /
+#     views; this script is then started with STEERIFY_CHECKED=speed,views and does not run them again. A check the plan
+#     puts on the Test Mac never runs on this Mac by itself: the release stops and says how to send it. Only
+#     STEERIFY_CHECKS_HERE=1 (the user asked for it) runs it here, in the background.
+ONMINI=$(node -e '
+  const j=require(process.argv[1]); const p=(j.testPlan&&j.testPlan.parts)||[];
+  console.log(p.filter(x=>x.when==="before-release"&&x.place==="testmac"&&(!x.product||x.product==="mac")).map(x=>x.id).join(" "))' "$PWD/.steerify/steerify.json" 2>/dev/null)
+for c in ${=ONMINI}; do
+  [[ ",$STEERIFY_CHECKED," == *",$c,"* ]] && { say "%F{green}✓%f $c check passed on the Test Mac"; case $c in speed) STEERIFY_SKIP_PERF=1; MINI_PERF=1;; views) STEERIFY_SKIP_VIEWS=1; MINI_VIEWS=1;; esac; continue; }
+  [ "$STEERIFY_CHECKS_HERE" = 1 ] && { say "%F{yellow}▸%f $c check runs on this Mac (STEERIFY_CHECKS_HERE=1)"; continue; }
+  case $c in speed|views) ;; *) continue;; esac
+  die "the $c check runs on the Test Mac, not here. Send it first (Ship button in Steerify, or test_on_mac part $c from the session),\n  then run: STEERIFY_CHECKED=${ONMINI// /,} scripts/release.sh   (STEERIFY_CHECKS_HERE=1 only if the user asks to run it on this Mac)"
+done
+
 # 1b. Performance check: the key areas (scroll each tab, switch project) against scripts/perf-budgets.json.
 #     A release never makes the app slower. STEERIFY_SKIP_PERF=1 skips it (say why in the release notes).
-if [ "$STEERIFY_SKIP_PERF" = 1 ]; then say "%F{red}performance check SKIPPED (STEERIFY_SKIP_PERF=1)%f"
+if [ "$MINI_PERF" = 1 ]; then :
+elif [ "$STEERIFY_SKIP_PERF" = 1 ]; then say "%F{red}performance check SKIPPED (STEERIFY_SKIP_PERF=1)%f"
 else PERF=0; scripts/perf-check.sh || PERF=$?
   # Keep the result in the board's history (main checkout), pass or fail, and the release copy clean.
   tail -1 .steerify/perf.jsonl >> "$STEERIFY_RELEASE_MAIN/.steerify/perf.jsonl"; git checkout -q -- .steerify/perf.jsonl
@@ -49,9 +65,20 @@ else PERF=0; scripts/perf-check.sh || PERF=$?
 
 # 1c. Views check: every main view opened and used (scroll, search, jumps, filters); a stuck or crashed view stops the release.
 #     STEERIFY_SKIP_VIEWS=1 skips it (say why in the release notes).
-if [ "$STEERIFY_SKIP_VIEWS" = 1 ]; then say "%F{red}views check SKIPPED (STEERIFY_SKIP_VIEWS=1)%f"
-elif [ "$STEERIFY_SKIP_PERF" = 1 ]; then scripts/views-check.sh || die "views check failed: a view gets stuck or crashes; fix it before releasing"
-else scripts/views-check.sh --no-build || die "views check failed: a view gets stuck or crashes; fix it before releasing"; fi   # perf-check just built it
+if [ "$MINI_VIEWS" = 1 ]; then :
+elif [ "$STEERIFY_SKIP_VIEWS" = 1 ]; then say "%F{red}views check SKIPPED (STEERIFY_SKIP_VIEWS=1)%f"
+else
+  # Every view, in four parts side by side (own settings and folder each): one after the other took ~20 min, long enough
+  # for another session to push a Mac app change and send the release back to the start.
+  [ "$STEERIFY_SKIP_PERF" = 1 ] && { STEERIFY_APP_OUT=build/test scripts/bundle.sh >/dev/null || die "the test build failed"; }   # else perf-check just built it
+  mkdir -p build; PARTS=("ready test" "choice road" "task release" "search request"); PIDS=()
+  for i in {1..4}; do
+    STEERIFY_VIEWS_BIN="$PWD/build/test/Steerify Test.app/Contents/MacOS/Steerify" STEERIFY_VIEWS_TAG=part$i scripts/views-check.sh --no-build ${=PARTS[$i]} > build/views-part$i.log 2>&1 & PIDS+=($!)
+  done
+  BADV=0; for p in $PIDS; do wait $p || BADV=1; done
+  cat build/views-part{1..4}.log
+  [ $BADV = 0 ] || die "views check failed: a view gets stuck or crashes; fix it before releasing"
+fi
 
 # 2. Version: VERSION, bumped once if that release already exists.
 VERSION=$(tr -d ' \n' < VERSION)
@@ -142,6 +169,8 @@ if xcrun stapler validate -q $DMG >/dev/null 2>&1; then PRE=(); say "notarized"
 else PRE=(--prerelease); say "not notarized → pre-release (testers: Privacy & Security → Open Anyway)"; fi
 
 # 5. Notes (written in step 4b). A skipped check says why (STEERIFY_SKIP_REASON), on GitHub only, not in the app.
+# Checks that passed on the Test Mac were not skipped: only the ones nobody ran count.
+[ "$MINI_PERF" = 1 ] && STEERIFY_SKIP_PERF=0; [ "$MINI_VIEWS" = 1 ] && STEERIFY_SKIP_VIEWS=0
 if [ "$STEERIFY_SKIP_PERF" = 1 ] || [ "$STEERIFY_SKIP_VIEWS" = 1 ]; then
   SKIPPED=$( { [ "$STEERIFY_SKIP_PERF" = 1 ] && echo -n "speed check"; [ "$STEERIFY_SKIP_PERF$STEERIFY_SKIP_VIEWS" = 11 ] && echo -n " and "; [ "$STEERIFY_SKIP_VIEWS" = 1 ] && echo -n "views check"; true; } )
   printf '\n> Released with the %s skipped%s.\n' "$SKIPPED" "${STEERIFY_SKIP_REASON:+: $STEERIFY_SKIP_REASON}" >> $NOTES

@@ -85,6 +85,7 @@ extension AppModel {
             guard let self else { exit(1) }
             print("jump: " + self.nextAcross().map { "\($0.step.ref)=\(NextUp.tag($0.step.reason))" }.joined(separator: " "))
             print("open: \(self.preview?.ref ?? "none")")
+            print("pill: \(NextUp.value(self.nextUp(), of: self.nextAcross().count) ?? "quiet")")
             fflush(stdout); exit(0)
         }
     }

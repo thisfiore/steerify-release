@@ -4,6 +4,7 @@
 #   scripts/views-check.sh               build, then check every view
 #   scripts/views-check.sh --no-build    use build/Steerify.app as it is
 #   scripts/views-check.sh choice road   only those views
+#   STEERIFY_VIEWS_TAG=a scripts/views-check.sh --no-build test    own settings and folder, so parts can run side by side
 #   STEERIFY_VIEWS_BOARDS="/path/a/.steerify /path/b/board" scripts/views-check.sh   other boards too (copies, nothing is written)
 # A stuck view leaves what it was doing and a sample of the app in build/views-check/.
 # Runs as test copies (--background, own settings, copied boards): your projects, sessions and settings are untouched.
@@ -16,9 +17,9 @@ for a in "$@"; do case $a in --no-build) BUILD=0;; *) VIEWS+=($a);; esac; done
 BIN=${STEERIFY_VIEWS_BIN:-build/Steerify.app/Contents/MacOS/Steerify}
 [ $BUILD = 1 ] && scripts/bundle.sh >/dev/null
 [ -x $BIN ] || { echo "no $BIN"; exit 1; }
-OUT=$PWD/build/views-check; rm -rf $OUT; mkdir -p $OUT
+OUT=$PWD/build/views-check${STEERIFY_VIEWS_TAG:+-$STEERIFY_VIEWS_TAG}; rm -rf $OUT; mkdir -p $OUT
 TMP=$(mktemp -d)
-SUITE=com.frenkfiore.steerify.viewscheck
+SUITE=com.frenkfiore.steerify.viewscheck${STEERIFY_VIEWS_TAG:+.$STEERIFY_VIEWS_TAG}
 trap 'rm -rf $TMP; defaults delete $SUITE >/dev/null 2>&1 || true' EXIT
 export STEERIFY_WORKSPACES=$TMP/ws.json STEERIFY_PREFS_SUITE=$SUITE STEERIFY_SHOTS_DIR=$TMP/shots
 mkdir -p $TMP/shots

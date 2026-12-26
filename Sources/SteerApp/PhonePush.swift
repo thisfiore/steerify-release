@@ -142,6 +142,16 @@ extension AppModel {
                 return card("deck", s.ref, left > 0 ? "deck, \(left) to pick" : "deck, ready to send", d.revisedAt ?? "")
             }
             return nil
+        } + endedCards()
+    }
+
+    /// Sessions that finished their work ("A session ends" in the phone's Settings, off until you turn it on there:
+    /// the relay rings only the phones that asked). Never counted in the badge: nothing waits on you.
+    private func endedCards() -> [PhoneCard] {
+        switcherProjects.flatMap { p in
+            sessions(of: p.id).filter { $0.kind == .claude && $0.running && $0.status == .idle && isWrapped($0) }.compactMap { s in
+                s.claudeId.map { PhoneCard(projectId: p.id, projectName: p.name, ref: "session:" + $0, kind: "ended", title: s.title, line: p.name + " · session finished", sig: "ended-" + $0) }
+            }
         }
     }
 
@@ -160,6 +170,7 @@ extension AppModel {
         guard !paired.isEmpty else { return }
         let ids = Set(paired.map(\.id))
         let cards = phoneCards().filter { ids.contains($0.projectId) }
+        let badge = cards.filter { $0.kind != "ended" }.count
         let now = Date()
         guard var seen = c.seen else {       // the first time: what waits already is not news
             c.seen = Dictionary(cards.map { ($0.key, .init(sig: $0.sig, state: "old", since: now)) }, uniquingKeysWith: { a, _ in a }); c.save(); return
@@ -176,7 +187,7 @@ extension AppModel {
         }
         for x in cards where seen[x.key]?.sig != x.sig { seen[x.key] = .init(sig: x.sig, state: "waiting", since: min(c.noticed, now)) }
         c.seen = seen; c.save()
-        for (pid, refs) in gone { phonePushSend(pid, ["clear": refs, "badge": cards.count]) }
+        for (pid, refs) in gone { phonePushSend(pid, ["clear": refs, "badge": badge]) }
 
         for pid in Set(cards.filter { seen[$0.key]?.state == "waiting" }.map(\.projectId)) { checkPhoneDoor(pid) }
         // A project without a phone: nothing to ring, nothing to look at again.
@@ -189,13 +200,13 @@ extension AppModel {
         // Away. Each card once its board is on GitHub, so the tap finds it (a board that can't get there: after 90 s anyway).
         let ready = waiting.filter { x in
             guard let s = seen[x.key]?.since else { return false }
-            return c.doors[x.projectId] != nil && ((c.published[x.projectId] ?? .distantPast) >= s || x.kind == "session" || now.timeIntervalSince(s) > 90)
+            return c.doors[x.projectId] != nil && ((c.published[x.projectId] ?? .distantPast) >= s || x.kind == "session" || x.kind == "ended" || now.timeIntervalSince(s) > 90)
         }
         if ready.count < waiting.count { look(in: waiting.contains { c.doors[$0.projectId] == nil } ? 60 : 15) }
         // The first of the list goes last, so it is on top; one sound for all of them.
         for (i, x) in ready.reversed().enumerated() {
             c.seen?[x.key]?.state = "pushed"
-            var o: [String: Any] = ["ref": x.ref, "kind": x.kind, "title": x.title, "line": x.line, "name": x.projectName, "badge": cards.count, "quiet": i < ready.count - 1]
+            var o: [String: Any] = ["ref": x.ref, "kind": x.kind, "title": x.title, "line": x.line, "name": x.projectName, "badge": badge, "quiet": i < ready.count - 1]
             if !x.check.isEmpty { o["check"] = x.check }
             if x.simple { o["simple"] = true }
             if x.kind == "choice" {

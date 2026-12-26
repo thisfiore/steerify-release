@@ -129,10 +129,11 @@ extension AppModel {
                 let list: [[String: String]] = self.orderedSessions(of: p.id).filter { $0.kind == .claude && $0.status != .ended }.map {
                     self.phoneRow($0, project: p)
                 }
-                let sig = list.map { row in row.keys.sorted().map { k in k + "=" + row[k]! }.joined(separator: ",") }.joined(separator: "|")
+                let closed = self.phoneCovers(p).closed
+                let sig = closed.keys.sorted().joined(separator: " ") + "|" + list.map { row in row.keys.sorted().map { k in k + "=" + row[k]! }.joined(separator: ",") }.joined(separator: "|")
                 if !force && hub.lastStatus[p.id] == sig { continue }
                 hub.lastStatus[p.id] = sig
-                self.relayPost(cfg, "status", ["sessions": list])
+                self.relayPost(cfg, "status", ["sessions": list, "closed": closed.map { ["ref": $0.key, "at": $0.value] }])
             }
         }
     }
@@ -166,7 +167,28 @@ extension AppModel {
                 "stage": wrapped || step != nil ? "" : (stage(of: s)?.rawValue ?? ""), "line": line, "group": group,
                 "turn": turn?.verb ?? "", "turnRef": turn?.ref ?? "",
                 "icon": icon.rows.joined(separator: "/"), "iconColor": Self.hex(icon.color),
-                "id": s.claudeId ?? "", "pinned": s.pinned ? "1" : "", "named": s.customName == nil ? "" : "1"]
+                "id": s.claudeId ?? "", "pinned": s.pinned ? "1" : "", "named": s.customName == nil ? "" : "1",
+                "covers": (phoneCovers(p).live[s.id] ?? []).joined(separator: " ")]
+    }
+
+    /// Which session is behind each card the phone can open (⋯ → Open session in Claude), by the Mac's own rule
+    /// (relatedSessions). `closed`: cards whose session ended and can be resumed, with when it last wrote.
+    func phoneCovers(_ p: Project) -> (live: [UUID: [String]], closed: [String: String]) {
+        TurnMemo.get("phoneCovers:" + p.id) {
+            let b = board(for: p)
+            var live: [UUID: [String]] = [:], closed: [String: String] = [:]
+            let refs = b.ships.filter { $0.status != "live" || b.prodPending($0) }.map { "test:" + $0.id }
+                + b.decisions.filter { !b.isBuilt($0) }.map { "choice:" + $0.id }
+            for ref in refs.prefix(120) {
+                let on = relatedSessions(ref, projectId: p.id).filter { $0.kind == .claude }
+                if let s = on.first(where: { $0.remoteURL != nil }) ?? on.first {
+                    if (live[s.id] ?? []).joined(separator: " ").count + ref.count < 400 { live[s.id, default: []].append(ref) }
+                } else if closed.count < 40, let l = b.lastLink(ref) ?? b.lastLink(inThread: b.thread(of: ref)), let at = SessionLinks.lastWrote(l.claudeSession) {
+                    closed[ref] = Self.iso.string(from: at)
+                }
+            }
+            return (live, closed)
+        }
     }
 
     private static func hex(_ c: Color) -> String {

@@ -996,6 +996,15 @@ enum SessionLinks {
         resumeCache[id] = (ok, Date())
         return ok
     }
+    /// When a conversation last wrote to disk (about when its session closed); nil = it is not on this Mac any more.
+    static func lastWrote(_ id: String) -> Date? {
+        guard resumable(id) else { return nil }
+        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
+        for d in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] {
+            if let a = try? FileManager.default.attributesOfItem(atPath: root.appendingPathComponent("\(d)/\(id).jsonl").path), let m = a[.modificationDate] as? Date { return m }
+        }
+        return nil
+    }
     private static let resumeLock = NSLock()
     nonisolated(unsafe) private static var resumeCache: [String: (ok: Bool, at: Date)] = [:]
     private static func onDisk(_ id: String) -> Bool {

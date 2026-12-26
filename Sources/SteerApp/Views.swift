@@ -135,10 +135,7 @@ struct ContentView: View {
             // request r261123-135229.
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: 8) {
-                    PlanUsageChip(compact: density > .full)   // Claude weekly limit + pace (PlanUsage.swift)
-                    TestMacChip(compact: density > .full)     // the second Mac that runs the tests (TestMac.swift)
-                    BugSquashChip()
-                    NextUp(density: density)
+                    TopBarStatus()      // usage, Test Mac, bugs, ⌘J in one pill (TopBarPill.swift)
                     Button { model.reloadBoard() } label: { Image(systemName: "arrow.clockwise") }.help("Reload board (⌘R)")
                     NewRequestButton()
                 }.keepsTopBarAligned()

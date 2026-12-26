@@ -700,9 +700,16 @@ struct SteerApp: App {
         if let i = a.firstIndex(of: "--testmac-demo"), i + 1 < a.count {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { TestMac.shared.demo(a[i + 1], model: m) }
         }
+        // Test hook: `--stuck-session <seconds>`: a dry session that waits for your answer (the pill says GO, NextUp).
+        if let i = a.firstIndex(of: "--stuck-session"), a.contains("--background"), let p = m.project {
+            DispatchQueue.main.asyncAfter(deadline: .now() + ((i + 1 < a.count ? Double(a[i + 1]) : nil) ?? 2)) {
+                guard let id = m.board(for: p).ships.first?.id, let ref = ItemRef(ref: "test:" + id) else { return }
+                m.start(projectId: p.id, item: ref, intent: .fix, dry: true, focus: false)?.status = .waiting
+            }
+        }
         // `--testmac-panel-shot <file.png>`: the chip and its live panel, the same way.
         for (flag, view, scale) in [("--station-shot", AnyView(StationView().frame(width: 1440, height: 900)), 2.0),
-                                    ("--testmac-panel-shot", AnyView(VStack(alignment: .trailing, spacing: 8) { TestMacChip(); TestMacPanel().clipShape(RoundedRectangle(cornerRadius: 12)) }.padding(20).background(Brand.canvas)), 4.0)] {
+                                    ("--testmac-panel-shot", AnyView(VStack(alignment: .trailing, spacing: 8) { TopBarPill { TestMacChip() }; TestMacPanel().clipShape(RoundedRectangle(cornerRadius: 12)) }.padding(20).background(Brand.canvas)), 4.0)] {
             guard let i = a.firstIndex(of: flag), i + 1 < a.count else { continue }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 let r = ImageRenderer(content: view.environment(\.colorScheme, .dark))

@@ -66,24 +66,27 @@ struct PairCode: View {
 
 // MARK: - On your Mac: the chip, the job on its session, the live picture (choice second-mac-live A)
 
+/// Part of the top bar pill (TopBarPill.swift): the other Mac as an icon, its name in the panel. A word only when it
+/// needs you (locked, paused, 2 missing, off with tests waiting); "3/5" while it tests.
 struct TestMacChip: View {
     @ObservedObject private var t = TestMac.shared
-    var compact = false
     var body: some View {
         if t.role == .desk, let p = t.peer {
             let (word, color) = words(t)
+            let stuck = !t.connected && !t.waiting.isEmpty
+            let c = stuck ? Brand.amber : color
             Button { t.panelOpen.toggle() } label: {
                 HStack(spacing: 6) {
-                    PixelIcon(name: "test", size: S(10)).foregroundStyle(color)
-                    if !compact { Text(p.name).font(.system(size: S(11.5), weight: .semibold)).foregroundStyle(t.connected ? Brand.ink : Brand.mute).lineLimit(1) }
-                    Text(word.uppercased()).font(Brand.label(8)).tracking(0.6).foregroundStyle(color)
-                    if !t.waiting.isEmpty { Text("+\(t.waiting.count)").font(.system(size: S(10.5)).monospacedDigit()).foregroundStyle(Brand.mute) }
+                    PixelIcon(name: "mac", size: PillPart.icon).foregroundStyle(c)
+                    if c == Brand.amber { Text(word.uppercased()).font(Brand.label(8)).tracking(0.6).foregroundStyle(c) }
+                    else if t.connected, t.station == .busy, let j = t.current, j.step > 0 {
+                        Text("\(j.step)/\(j.steps.count)").font(.system(size: S(11.5), weight: .semibold).monospacedDigit()).foregroundStyle(Brand.ink)
+                    }
                 }
-                .padding(.horizontal, 9).padding(.vertical, 3)
-                .background(Capsule().fill(Brand.panel2)).overlay(Capsule().stroke(t.connected ? Brand.green : Brand.line2)).contentShape(Capsule())
             }
-            .buttonStyle(.plain).pointerStyle(.link)
-            .help("Test Mac: \(p.name) is \(word)")
+            .buttonStyle(PillPart())
+            .help("Test Mac: \(p.name) is \(word)\(t.waiting.isEmpty ? "" : " · \(t.waiting.count) waiting")")
+            .accessibilityLabel("Test Mac \(p.name): \(word)")
             .popover(isPresented: $t.panelOpen, arrowEdge: .bottom) { TestMacPanel().environment(\.colorScheme, .dark) }
         }
     }

@@ -261,7 +261,7 @@ final class PlanUsage: ObservableObject {
 
     static let dayKey: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f }()
 
-    /// `--usage-demo`: fixed numbers for pictures and checks (Wednesday evening, ahead of pace).
+    /// `--usage-demo`: fixed numbers for pictures and checks (Wednesday evening, ahead of pace); `--usage-week <n>`: at n%.
     private func demo() {
         let now = Date()
         let reset = now.addingTimeInterval(4.6 * 86400)
@@ -269,7 +269,9 @@ final class PlanUsage: ObservableObject {
         let pts: [(Double, Double)] = [(0.3, 4), (0.8, 14), (1.2, 21), (1.6, 33), (2.0, 41), (2.4, 52)]
         samples = pts.map { UsageSample(t: start.addingTimeInterval($0.0 * 86400).timeIntervalSince1970, w: $0.1) }
         defer { updatePace() }
-        limits = PlanLimits(week: 52, weekReset: reset, session: 18, sessionReset: now.addingTimeInterval(9000), at: now.addingTimeInterval(-120), source: "Claude Code")
+        let a = CommandLine.arguments
+        let week = a.firstIndex(of: "--usage-week").flatMap { $0 + 1 < a.count ? Double(a[$0 + 1]) : nil } ?? 52
+        limits = PlanLimits(week: week, weekReset: reset, session: 18, sessionReset: now.addingTimeInterval(9000), at: now.addingTimeInterval(-120), source: "Claude Code")
         let cal = Calendar.current
         var d: [String: DayTokens] = [:]
         let seq = [2.1, 3.4, 1.2, 0.3, 4.4, 2.8, 3.9, 1.7, 2.2, 4.8, 3.1, 0.6, 0.2, 2.9, 3.6, 4.1, 2.5, 3.3, 1.1, 0.4, 2.7]
@@ -429,10 +431,9 @@ struct PaceBar: View {
     }
 }
 
-/// Top bar: "WEEK ▬▬▬| 41%". Click → the panel. Hidden when this Mac has no reading at all.
+/// Part of the top bar pill (TopBarPill.swift): "▬▬| 41%". Click → the panel. Hidden when this Mac has no reading at all.
 struct PlanUsageChip: View {
     @ObservedObject private var u = PlanUsage.shared
-    var compact = false
 
     var body: some View {
         Group {
@@ -441,19 +442,15 @@ struct PlanUsageChip: View {
                 let col = p?.color ?? Brand.ink
                 Button { u.panelOpen.toggle(); if u.panelOpen { u.opened() } } label: {
                     HStack(spacing: 6) {
-                        if !compact { Text("WEEK").font(Brand.label(8)).tracking(0.6).foregroundStyle(Brand.mute) }
                         PaceBar(used: l.week, expected: p?.expected, color: p?.verdict == .onPace ? Brand.blue : col)
-                            .frame(width: S(compact ? 30 : 44), height: S(5))
+                            .frame(width: S(26), height: S(5))
                         Text("\(Int(l.week.rounded()))%").font(.system(size: S(11.5), weight: .semibold).monospacedDigit())
                             .foregroundStyle(p?.verdict == .onPace || p?.verdict == .under ? Brand.ink : col)
                     }
-                    .padding(.horizontal, 9).padding(.vertical, 3)
-                    .background(Capsule().fill(Brand.panel2))
-                    .overlay(Capsule().stroke(Brand.line2))
-                    .contentShape(Capsule())
                 }
-                .buttonStyle(.plain).pointerStyle(.link)
+                .buttonStyle(PillPart())
                 .help(u.chipHelp)
+                .accessibilityLabel("Claude usage this week: \(Int(l.week.rounded()))%\(p.map { ", " + $0.label } ?? "")")
                 .popover(isPresented: $u.panelOpen, arrowEdge: .bottom) { PlanUsagePanel().environment(\.colorScheme, .dark) }
             }
         }
@@ -667,7 +664,7 @@ extension PlanUsage {
         func draw() {
             print("usage-shot: counted in \(String(format: "%.1f", Date().timeIntervalSince(began))) s")
             let view = HStack(alignment: .top, spacing: 24) {
-                PlanUsageChip().fixedSize()
+                TopBarPill { PlanUsageChip() }
                 PlanUsagePanel()
             }
             .padding(20).background(Brand.bg).environment(\.colorScheme, .dark)

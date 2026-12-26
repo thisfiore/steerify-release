@@ -1,6 +1,6 @@
 cask "steerify" do
-  version "0.5.38"
-  sha256 "101aec69cea2b557563925569c304dfd470eda4f86442a72ef31c824608922be"
+  version "0.5.39"
+  sha256 "e3423bc6c71d9425e16d963c6ff4c2477ce46bf6daf7c8019b7cd44632e0cf77"
 
   url "https://github.com/thisfiore/steerify-release/releases/download/v#{version}/Steerify-#{version}.dmg"
   name "Steerify"

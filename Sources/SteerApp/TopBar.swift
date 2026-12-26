@@ -29,24 +29,22 @@ struct PixelWheel: View {
 }
 
 /// How much the top bar shows. Narrow windows (or a long project name) first drop the centre to the wheel alone
-/// and the progress bar, then the "Next for you" title: the project name always stays whole.
+/// and the progress bar: the project name always stays whole. The status pill on the right has one size.
 enum TopBarDensity: Int, Comparable {
-    case full, compact, minimal
+    case full, compact
     static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
 
     /// `width`: the window's width. `updateReady`: Update sits next to the logo.
     static func of(width: CGFloat, name: String, updateReady: Bool) -> TopBarDensity {
         let nameW = (name as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: S(13), weight: .semibold)]).width
-        // Left: traffic lights + switcher (avatar, name, progress, %, chevron). Right: Next for you, + Request, icons.
+        // Left: traffic lights + switcher (avatar, name, progress, %, chevron). Right: the status pill, reload, + Request.
         let lights: CGFloat = 86
         let left = { (d: TopBarDensity) in lights + nameW + S(d == .full ? 172 : 100) }
-        let right = { (d: TopBarDensity) in
-            S(d == .minimal ? 120 : 290) + S(100) + S(44) + S(d == .full ? 104 : 74) + 24   // + the usage chip
-        }
+        let right = S(230) + S(100) + S(44) + 24       // the pill with all four parts (a word on the Mac's included)
         let centre = { (d: TopBarDensity) in (d == .full ? S(176) : S(30)) + (updateReady ? S(90) : 0) }
         // The centre item stays centred, so each side gets half of what it leaves.
-        func fits(_ d: TopBarDensity) -> Bool { width >= centre(d) + 2 * max(left(d), right(d)) + 16 }
-        return fits(.full) ? .full : fits(.compact) ? .compact : .minimal
+        func fits(_ d: TopBarDensity) -> Bool { width >= centre(d) + 2 * max(left(d), right) + 16 }
+        return fits(.full) ? .full : .compact
     }
 }
 
@@ -141,11 +139,11 @@ extension AppModel {
     }
 }
 
-/// Top bar, right: "Next for you", compact like a session name (⌘J walks the list; the full title is in the tooltip).
+/// ⌘J in the top bar pill (TopBarPill.swift), as the iPhone's jump pill: how many wait on you, GO when the next one is a
+/// session stuck until you answer. What they are is in the list on hover.
 struct NextUp: View {
     @EnvironmentObject var model: AppModel
-    var density: TopBarDensity = .full
-    /// "new to test" → "TEST", "session needs your answer" → "ANSWER"…: one short word for the pill.
+    /// "new to test" → "TEST", "session needs your answer" → "ANSWER"…: one short word for the list.
     static func tag(_ reason: String) -> String {
         let r = reason.lowercased()
         if r.contains("answer") { return "ANSWER" }
@@ -160,39 +158,28 @@ struct NextUp: View {
         if r.contains("roadmap") { return "ROADMAP" }
         return String(reason.uppercased().prefix(8))
     }
+    /// What the pill says: GO when ⌘J takes you to a session stuck on you, else how many wait; nil = nothing does.
+    static func value(_ next: NextEntry?, of count: Int) -> String? {
+        next.map { ["ANSWER", "GO ON"].contains(tag($0.step.reason)) ? "GO" : "\(count)" }
+    }
     @State private var hoverPill = false
     @State private var hoverList = false
     var body: some View {
         if model.project != nil {
             let list = model.nextAcross()
             let n = model.nextUp()
-            let elsewhere = n.map { $0.projectId != model.selectedProjectId } ?? false
+            let value = Self.value(n, of: list.count), go = value == "GO"
             Button { model.nextListOpen = false; model.jumpNext() } label: {
                 HStack(spacing: 6) {
-                    PixelIcon(name: "play", size: 8).foregroundStyle(n == nil ? Brand.mute : Brand.amber)
-                    if let n {
-                        if elsewhere { PixelAvatar(name: n.projectName, size: S(13), projectId: n.projectId) }
-                        Text((n.focused ? "★ " : "") + Self.tag(n.step.reason)).font(Brand.label(8.5)).tracking(0.5).foregroundStyle(Brand.amber).lineLimit(1)
-                        if density < .minimal {
-                        Text(SessionName.short(n.step.title.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "“", with: "").replacingOccurrences(of: "”", with: ""), intent: nil)).lineLimit(1).truncationMode(.tail)
-                            .foregroundStyle(Brand.ink).frame(maxWidth: S(150), alignment: .leading)
-                        }
-                        if list.count > 1 {
-                            Text("\(list.count)").font(.system(size: S(9.5), weight: .bold)).foregroundStyle(Color(hex: 0x1a1200))
-                                .padding(.horizontal, 4).background(Capsule().fill(Brand.amber))
-                        }
-                    } else if density < .minimal {
-                        Text("All quiet").foregroundStyle(Brand.mute)
-                    }
-                    Text("⌘J").font(.system(size: S(9.5), design: .monospaced)).foregroundStyle(Brand.mute)
+                    PixelIcon(name: "jump", size: PillPart.icon).padding(.trailing, -PillPart.icon * 2 / 9)   // its 2 empty columns
+                    if let value { Text(value).monospacedDigit() }
+                    Text("⌘J").font(.system(size: S(9.5), design: .monospaced)).foregroundStyle(go ? Brand.amberInk : Brand.mute)
                 }
-                .font(.system(size: S(11.5)))
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Capsule().fill(Color.white.opacity(0.05)))
-                .overlay(Capsule().stroke(Brand.line2))
-                .fixedSize()
+                .font(.system(size: S(11.5), weight: .semibold))
+                .foregroundStyle(go ? Brand.amberInk : n == nil ? Brand.mute : Brand.amber)
             }
-            .buttonStyle(SteerButton())
+            .buttonStyle(PillPart(fill: go ? Brand.amber : n == nil ? nil : Brand.amberDim))
+            .accessibilityLabel(n.map { "Next for you: \($0.step.title), \(list.count) waiting" } ?? "Nothing waits on you")
             .disabled(n == nil)
             // The tooltip is the list itself: every project, each with its icon (request r261123-100223).
             .onHover { h in

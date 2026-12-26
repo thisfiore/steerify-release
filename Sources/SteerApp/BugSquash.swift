@@ -416,15 +416,11 @@ struct BugSquashChip: View {
                 Button { BugSquash.shared.open(model, p) } label: {
                     HStack(spacing: 5) {
                         PixelBeetle().frame(width: S(11), height: S(11))
-                        Text("\(n) BUG\(n == 1 ? "" : "S")").font(Brand.label(9)).tracking(0.7)
+                        Text("\(n)").font(.system(size: S(11.5), weight: .semibold).monospacedDigit()).foregroundStyle(Brand.red)
                     }
-                    .foregroundStyle(Brand.red).padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Capsule().fill(Brand.red.opacity(0.08)))
-                    .overlay(Capsule().stroke(Brand.red.opacity(0.55)))
-                    // The whole pill clicks, not only the beetle and the letters.
-                    .contentShape(Capsule())
                 }
-                .buttonStyle(.plain).pointerStyle(.link)
+                .buttonStyle(PillPart())     // part of the top bar pill (TopBarPill.swift)
+                .accessibilityLabel("\(n) bug\(n == 1 ? "" : "s") from users")
                 .help("\(n) bug\(n == 1 ? "" : "s") from \(p.name)'s users: pick the urgent ones and let Claude fix them")
             }
         }
