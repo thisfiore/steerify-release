@@ -243,6 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Startup.shared.begin(m)
         SteerApp.applyTestArgs(m)
         m.startAutomation()
+        ActiveCount.start()   // only with STEERIFY_ACTIVE_URL: a test copy never counts
     }
     func applicationWillFinishLaunching(_ n: Notification) {
         Self.raiseFileLimit()
@@ -718,7 +719,7 @@ struct SteerApp: App {
                 NSApp.terminate(nil)
             }
         }
-        // Test hook: `--settings-snapshot <file.png> <pane>`: the Settings window on that page, rendered off screen, then quit.
+        // Test hook: `--settings-snapshot <file.png> <pane>` (`--settings-bottom`: scrolled to its end): the Settings window on that page, rendered off screen, then quit.
         if let i = a.firstIndex(of: "--settings-snapshot"), i + 1 < a.count {
             let out = a[i + 1]
             if i + 2 < a.count { Prefs.store.set(a[i + 2], forKey: "settingsPane") }
@@ -863,6 +864,7 @@ struct SteerApp: App {
                     if !CommandLine.arguments.contains("--background") { Startup.shared.begin(model) }
                     model.watchForUpdates()
                     AppUpdater.shared.start(model)
+                    ActiveCount.start()
                     model.startAutomation()
                     IntelWatch.start(model)   // names an Intel tool run in a terminal (macOS blames Steerify for it)
                     SteerApp.applyTestArgs(model)
@@ -977,7 +979,7 @@ final class QuietKeyWindow: NSWindow {
 /// dozens of copies while you work; none may appear on your screen. `--visible`, `--shot` and `--record` opt out.
 @MainActor
 enum TestQuiet {
-    static let on: Bool = {
+    nonisolated static let on: Bool = {
         let a = CommandLine.arguments
         return a.contains("--background") && (a.contains("--snapshot") || !["--visible", "--shot", "--record"].contains(where: a.contains))
     }()

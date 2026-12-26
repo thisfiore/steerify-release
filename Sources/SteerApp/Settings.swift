@@ -51,6 +51,7 @@ struct SettingsView: View {
     @AppStorage(HoverLink.peekKey, store: Prefs.store) private var hoverPeek = false
     @AppStorage(Prefs.terminalOverlay, store: Prefs.store) private var terminalOverlay = true
     @AppStorage(Prefs.autoConsolidate, store: Prefs.store) private var autoConsolidate = true
+    @AppStorage(ActiveCount.key, store: Prefs.store) private var countActive = true
 
     /// The open page, remembered. Test hook: `--settings-pane <id>`.
     @AppStorage("settingsPane", store: Prefs.store) private var pane: Pane = {
@@ -87,6 +88,7 @@ struct SettingsView: View {
                 .padding(.horizontal, 28).padding(.vertical, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .defaultScrollAnchor(CommandLine.arguments.contains("--settings-bottom") ? .bottom : .top)
             .id(pane)
         }
         .frame(width: 820, height: 600)
@@ -202,6 +204,11 @@ struct SettingsView: View {
             group("ROADMAP", nil) {
                 rows {
                     pref("map", "Auto-consolidate", "Opening Roadmap counts down 10 s, then moves forward the key results whose deliveries you approved or sent back. Off: one Consolidate all button instead.", $autoConsolidate)
+                }
+            }
+            group("PRIVACY", nil) {
+                rows {
+                    pref("users", "Count me as an active user", "Once a day Steerify tells us its version and that someone used it: first time today, this week, this month. No ID, no name, nothing about your projects. Off: nothing is sent.", $countActive)
                 }
             }
         case .permissions:

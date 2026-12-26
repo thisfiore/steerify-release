@@ -96,6 +96,7 @@ enum PhoneInbox {
 final class PhoneInboxClock {
     static let shared = PhoneInboxClock()
     var running = false
+    var again = false
     var observing = false
 }
 
@@ -115,7 +116,9 @@ extension AppModel {
     }
 
     func syncPhoneInbox() {
-        guard TaskClock.enabled, !PhoneInboxClock.shared.running else { return }
+        guard TaskClock.enabled else { return }
+        // Told while it was already reading: it may have passed that project, so it reads once more after this.
+        guard !PhoneInboxClock.shared.running else { PhoneInboxClock.shared.again = true; return }
         PhoneInboxClock.shared.running = true
         let list = projects.map { ($0.id, $0.boardDir) }
         DispatchQueue.global(qos: .utility).async {
@@ -124,7 +127,11 @@ extension AppModel {
                 guard let f = PhoneInbox.fetch(boardDir: dir) else { continue }
                 DispatchQueue.main.async { self.applyPhoneInbox(projectId: id, boardDir: dir, f) }
             }
-            DispatchQueue.main.async { PhoneInboxClock.shared.running = false }
+            DispatchQueue.main.async {
+                let c = PhoneInboxClock.shared
+                c.running = false
+                if c.again { c.again = false; self.syncPhoneInbox() }
+            }
         }
     }
 

@@ -2,6 +2,19 @@
 
 Every Steerify release, newest first. Downloads: https://github.com/thisfiore/steerify-release/releases · with pictures: https://steerify.dev/releases.html
 
+## 0.5.40 · 2026-12-26
+
+### In the app
+
+- **Active users: counted without an ID, off in one click** — Counts who uses Steerify, once a day · No ID, nothing about your projects · Off: Settings, Behaviour, Privacy
+- **Top bar: one small pill** — Usage, Test Mac, ⌘J: one pill · ⌘J: icon and how many wait · GO when a session is stuck · Bugs from users join it
+- **Test Mac: does it have everything?** — Checklist on the waiting screen · A button fixes each line · Other apps hidden during tests · Says why it can't test
+
+### On the iPhone
+
+- **iPhone: know what waits, and go** — Push you can answer by holding · Top bar pill: next, or list · Answer, the next slides in · Home and lock screen widgets
+- **Next iPhone release: session menu, projects, Settings, mockups** — ⋯ opens or reopens the session · Projects menu, Settings, notifications · Requests to any project · Tests, blends, mockups like the Mac
+
 ## 0.5.39 · 2026-12-26
 
 ### In the app

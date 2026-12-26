@@ -27,7 +27,7 @@
 <meta name="twitter:description" content="How Steerify handles data: cookie-free visit counts on the site, emails only if you sign up, boards and code never leave your Mac and your git repos.">
 <meta name="twitter:image" content="https://steerify.dev/assets/og-3.jpg">
 <meta name="twitter:image:alt" content="Steerify: 99 sessions open, 3 waiting on you. You decide. Claude builds. A free Mac app for steering Claude Code.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Steerify privacy policy","url":"https://steerify.dev/privacy.html","dateModified":"2026-11-23","isPartOf":{"@id":"https://steerify.dev/#site"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Steerify privacy policy","url":"https://steerify.dev/privacy.html","dateModified":"2026-12-26","isPartOf":{"@id":"https://steerify.dev/#site"}}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Instrument+Serif:ital@1&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="assets/site.css?v=10">
@@ -85,8 +85,8 @@
     <div class="wrap">
       <span class="eyebrow">Privacy</span>
       <h1 class="rel-title">Privacy policy</h1>
-      <p class="lead" style="margin-top:14px">Short version: your boards and code stay with you. The site counts visits without cookies. We keep your email only if you give it to us.</p>
-      <p class="aside" style="margin-top:10px;font-size:20px">Last updated 23 November 2026</p>
+      <p class="lead" style="margin-top:14px">Short version: your boards and code stay with you. The site counts visits without cookies. The Mac app counts active users without an ID, and you can turn that off. We keep your email only if you give it to us.</p>
+      <p class="aside" style="margin-top:10px;font-size:20px">Last updated 26 December 2026</p>
     </div>
   </section>
   <section style="padding-top:0">
@@ -105,7 +105,8 @@
       <ul>
         <li>Your boards, projects and Claude Code sessions stay on your Mac and in your own git repositories. We never receive them.</li>
         <li>To check for updates, the app reads a release list on GitHub. GitHub sees your IP address and app version.</li>
-        <li>No analytics, no tracking, no crash reporting.</li>
+        <li><b>Active users count.</b> From the version after 0.5.39, the first time you use the app on a day it tells our server its version number and whether this is also the first time this week or this month. We add 1 to a total. No ID, no name, nothing about your projects, and we don't keep your IP address, so we can't tell who was counted. Turn it off in Settings, Behaviour, Privacy: then nothing is sent.</li>
+        <li>No tracking, no crash reporting.</li>
       </ul>
 
       <h2>The iPhone app</h2>
@@ -119,6 +120,7 @@
       <h2>Why we use it</h2>
       <ul>
         <li>Email: to send you what you asked for (updates, the waitlist, a TestFlight invite). This rests on your consent, and you can withdraw it at any time.</li>
+        <li>Active users count: to know how many people use the app. This rests on our legitimate interest, and no one can be identified from it.</li>
         <li>Visit counts: to see which pages help. This rests on our legitimate interest, and no one can be identified from them.</li>
       </ul>
 
@@ -127,6 +129,7 @@
         <li>On DigitalOcean servers in Frankfurt (EU), and at Formspree for fallback sign-ups.</li>
         <li>Your email: until you ask us to remove it, or until we stop using the list.</li>
         <li>Visit counts: as totals per day, without who visited.</li>
+        <li>Active users: only totals per day and app version.</li>
         <li>We don't sell or share your data, and we don't use it for ads.</li>
       </ul>
 

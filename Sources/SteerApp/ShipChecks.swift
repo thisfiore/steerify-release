@@ -59,7 +59,8 @@ final class ShipChecks: ObservableObject {
             for (id, r) in sent {
                 guard let i = self.gates[key]?.checks.firstIndex(where: { $0.part.id == id }) else { continue }
                 switch r {
-                case .success(let j): self.gates[key]?.checks[i].job = j.id; TestMac.shared.add(j)
+                case .success(var j):           // a check before a release waits for the Test Mac: no countdown, never here
+                    j.hold = true; self.gates[key]?.checks[i].job = j.id; TestMac.shared.add(j)
                 case .failure(let f): self.gates[key]?.checks[i].state = .failed; self.gates[key]?.checks[i].why = f.why
                 }
             }
@@ -157,7 +158,8 @@ extension AppModel {
         // What ships is on the release branch already, and the Test Mac is there: Steerify runs them. Else whoever ships
         // still has to change or merge code first, or there is no Test Mac: that session runs them.
         let asIs = WorkFlow.of(p) == .main && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && items.allSatisfy { notesHint("test:" + $0.id, in: p) == nil }
-        guard asIs, TestMac.shared.role == .desk, TestMac.shared.available else { ship(parts, []); return false }
+        // Off or busy, the checks wait for it there (they never fall back to this Mac).
+        guard asIs, TestMac.shared.role == .desk, TestMac.shared.peer != nil else { ship(parts, []); return false }
         ShipChecks.shared.start(key: key, project: p, product: pr.id, parts: there, productRepo: pr.repo) { [weak self] end in
             let ok = ShipChecks.shared.gates[key]?.passed ?? []
             switch end {
@@ -178,7 +180,7 @@ extension AppModel {
     static func checksBrief(_ parts: [TestPlanPart], mac: Bool) -> String {
         "\n\nBEFORE anything goes out, run these checks of the project's test plan on exactly what will ship"
             + (mac ? ", with test_on_mac and their part (the result is typed into this session; on a flow with branches: after merging, before deploying)" : "")
-            + ". The Test Mac can't take one → run it on this Mac in the background: invisible or off screen first, a window that must open stays behind the user's windows, never in front, never focused.\n"
+            + ". A part placed on the Test Mac runs only there: if it is off or busy, it waits; never run it on this Mac yourself. No Test Mac connected → ask_choice whether to run it here (then STEERIFY_CHECKS_HERE=1, in the background: invisible, never a window in front or focused). Then start the release command with STEERIFY_CHECKED=<the parts that passed there>.\n"
             + parts.map { "- part \($0.id) (\($0.name)): \(($0.steps ?? []).joined(separator: "; ")). How: \($0.how)" }.joined(separator: "\n")
             + "\nOne fails → ship nothing: fix it and check again, or ask with ask_choice whether to ship anyway."
     }

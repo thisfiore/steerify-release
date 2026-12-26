@@ -738,6 +738,9 @@ enum SteerifyMCP {
                             steps: steps.map { String($0.prefix(400)) }, how: how, film: a["film"] as? Bool ?? part?.film ?? false,
                             repo: repo, origin: origin, branch: b.branch, commit: b.commit, features: b.features)
             j.part = part?.id
+            // A check before a release runs on the Test Mac only: off or busy, it waits there (no countdown, never here).
+            let release = part?.when == .beforeRelease
+            if release { j.hold = true }
             j.save()
             DistributedNotificationCenter.default().postNotificationName(TestMac.channel, object: nil, userInfo: ["job": j.id], deliverImmediately: true)
             var out = "Sent to \(mac.name): \"\(j.title)\", \(steps.count) steps, on branch \(b.branch) at \(b.commit.prefix(8)) with \(b.features.joined(separator: " + "))."
@@ -745,7 +748,9 @@ enum SteerifyMCP {
             if !b.notCommitted.isEmpty {
                 out += "\nNOT in the test, changed here but not committed: \(b.notCommitted.prefix(12).joined(separator: ", "))\(b.notCommitted.count > 12 ? "…" : ""). If some are yours, commit them or send again with files: […]."
             }
-            return (out + "\nThe result is typed into this session when it is done: don't wait or poll. If \(mac.name) is off, Steerify asks you to run it here instead.", false)
+            return (out + "\nThe result is typed into this session when it is done: don't wait or poll. " + (release
+                ? "A check before a release: if \(mac.name) is off it waits for it, never runs here. Then run the release with STEERIFY_CHECKED=<the parts that passed>."
+                : "If \(mac.name) is off, Steerify asks you to run it here instead."), false)
         } catch let f as TestingBranch.Failure { return ("Not sent: " + f.why, true) }
         catch { return ("Not sent: \(error.localizedDescription)", true) }
     }

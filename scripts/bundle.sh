@@ -26,6 +26,11 @@ PROFILE=${NOTARY_PROFILE:-steerify}
 FEED_URL=${STEERIFY_FEED_URL:-https://github.com/thisfiore/steerify-release/releases/latest/download/appcast.xml}
 SPARKLE_PUBLIC_KEY=EU+btwrNxFG3oDaH2s+owVBTN4GXeMtwyDEoodK+3YU=
 
+# The Command Line Tools have no SwiftUI macro plugin (@State fails: "plugin for module SwiftUIMacros not found"), so
+# on a Mac where xcode-select points at them (mac-mini, 26 Dec) build with Xcode when it is installed.
+if [ -z "$DEVELOPER_DIR" ] && [[ "$(xcode-select -p 2>/dev/null)" == */CommandLineTools ]] && [ -d /Applications/Xcode.app ]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
 swift build -c release
 # Two identities, so macOS never confuses the app you run with a release (macOS 26 Menu Bar settings keep one record
 # per identity; a release re-signing your working copy left the wheel stuck off, 23 Nov):
@@ -52,6 +57,10 @@ mkdir -p "$APP/Contents/Frameworks"
 # Apple Silicon only: Sparkle ships universal, so keep just its arm64 slice (an Intel slice makes macOS 26
 # warn "Support Ending for Intel-Based Apps").
 ditto --arch arm64 .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
+# macOS 27's ditto keeps every slice (seen on mac-mini, 26 Dec): thin what is still universal with lipo.
+find "$APP/Contents/Frameworks/Sparkle.framework" -type f -perm +111 | while read -r f; do
+  lipo -archs "$f" 2>/dev/null | grep -q x86_64 && lipo "$f" -thin arm64 -output "$f.arm64" && chmod +x "$f.arm64" && mv "$f.arm64" "$f"; true
+done
 install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Steerify" 2>/dev/null || true
 if [ ! -f build/AppIcon.icns ]; then
   swift scripts/make-icon.swift build/AppIcon.iconset >/dev/null
