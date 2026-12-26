@@ -3,6 +3,8 @@
 # A throwaway board in a temp folder; your projects and settings are untouched.
 #   scripts/deck-test.sh            build, then test
 #   scripts/deck-test.sh --no-build
+# DECK_PART=board (1–6), phone (7), keys (8, the keys on a page) or flow (8, ↩ to the end) runs one part: they are
+# independent, run them at the same time.
 cd "$(dirname "$0")/.."
 [ "$1" = --no-build ] || swift build >/dev/null || exit 1
 BIN=$(swift build --show-bin-path 2>/dev/null | tail -1)/SteerApp
@@ -35,6 +37,10 @@ page() { echo "{\"topic\":\"$1\",\"title\":\"$2\",\"why\":\"w\",\"options\":$3${
 deck() { echo "{\"deck\":{\"id\":\"team\",\"title\":\"Team boards\",\"pages\":[$1]}}"; }
 THREE="$(page Invite 'How to invite' "$(ui)"),$(page Invite 'When it expires' "$(sc)"),$(page Notify 'Who hears it' "$(sc)")"
 
+echo "[\"$B\"]" > $T/ws.json
+defaults write $SUITE nudgeBaseline "2000-01-01T00:00:00.000Z"
+part() { [[ -z $DECK_PART || $DECK_PART == $1 ]]; }
+if part board; then
 echo "1 · ask_deck: a deck with 3 pages in 2 topics"
 fresh
 ok "added"                    "$(mcp ask_deck "$(deck "$THREE")" | head -1)" "ok added deck team: 3 pages in 2 topics (Invite 2, Notify 1)"
@@ -72,9 +78,7 @@ ok "page 3: no pick"          "$(gq 'String(o.pages[2].pick)')" "undefined"
 ok "says build nothing yet"   "$(gq 'o.how_to_read_the_deck')" "Not sent yet*Build nothing*"
 
 echo "4 · nothing reaches a session until the deck is sent"
-echo "[\"$B\"]" > $T/ws.json
 answers() { STEERIFY_WORKSPACES=$T/ws.json STEERIFY_PREFS_SUITE=$SUITE perl -e 'alarm 40; exec @ARGV' "$BIN" --background --deck-answers 2>/dev/null | grep "^$1: "; }
-defaults write $SUITE nudgeBaseline "2000-01-01T00:00:00.000Z"
 ok "2 pages picked: no answer"  "$(answers answers)" "answers: none"
 ok "the deck is open"           "$(answers decks)" "decks: team=3p/open"
 ok "Send in the app: the picks go out" "$(STEERIFY_WORKSPACES=$T/ws.json STEERIFY_PREFS_SUITE=$SUITE perl -e 'alarm 40; exec @ARGV' "$BIN" --background --deck-answers --deck-send team 2>/dev/null | grep "^answers: ")" "answers: choice:team-1 choice:team-2"
@@ -100,6 +104,8 @@ H=$(md5 -q $B/board.json)
 node -e 'const d=require(process.argv[1]);d.pages[1].options[0]={id:"A",label:"A",rec:true,pros:["x"],cons:["y"],mock:"<div>words</div>"};require("fs").writeFileSync(process.argv[1],JSON.stringify(d))' $T/deck.json
 ok "refuses an option without a visual" "$(node $B/board.mjs deck $T/deck.json 2>&1 | tr '\n' ' ')" "Deck not added:*page 2, option A: no visual*"
 ok "board unchanged"          "$(md5 -q $B/board.json)" "$H"
+fi
+if part phone; then
 echo "7 · from the iPhone: picks and Confirm come in through the board's inbox"
 fresh
 mcp ask_deck "$(deck "$THREE")" >/dev/null
@@ -130,6 +136,15 @@ rm -rf $T/origin.git; git init -q --bare $T/origin.git
 phone "$P3"
 ok "Confirm with nothing picked: refused"  "$(inbox decks)" "decks: team=3p/open"
 
+fresh; mcp ask_deck "$(deck "$THREE")" >/dev/null
+echo '{"choices":{"team-1":{"pick":"A","mix":["B"],"at":"2026-12-01T10:00:00.000Z"}},"history":[]}' > $B/decisions.json
+rm -rf $T/origin.git; git init -q --bare $T/origin.git
+( cd $T/p && git init -q -b main && git add -A && git -c user.name=t -c user.email=t@t commit -q -m board && git remote add origin $T/origin.git && git push -q origin main ) 2>/dev/null
+phone "$P1"
+inbox answers >/dev/null
+ok "iPhone picks the blended option: no mix left" "$(q 'd.choices["team-1"].pick+"/"+d.choices["team-1"].mix')" "B/undefined"
+fi
+if part keys || part flow; then
 echo "8 · the keys: ↑ ↓ options, ↩ pick, B blend in (an invisible window takes them)"
 fresh
 mcp ask_deck "$(deck "$THREE")" >/dev/null
@@ -139,6 +154,7 @@ keys() {
   STEERIFY_WORKSPACES=$T/ws.json STEERIFY_PREFS_SUITE=$SUITE perl -e 'alarm 45; exec @ARGV' "$BIN" --background --project decktest --tab choice --open-deck team 0 --keys "$1" 4.5 --snapshot $T/keys.png 9 >/dev/null 2>&1
   q '(x=>x.pick+(x.mix?"+"+x.mix:""))(d.choices["team-1"]||{})'
 }
+if part keys; then
 A1='{"pick":"A","at":"2026-12-01T10:00:00.000Z"}'
 ok "↓ then ↩ picks B"                     "$(keys '|=' '{}')" "B"
 ok "↓ then B blends it into A"            "$(keys '|b' $A1)" "A+B"
@@ -147,6 +163,8 @@ ok "a blended option you pick leaves the mix" "$(keys '|b=' $A1)" "B"
 ok "↑ goes round to the last option"      "$(keys '^b' $A1)" "A+B"
 ok "B without a pick does nothing"        "$(keys '|b' '{}')" "undefined"
 ok "get_item: pick and mix"               "$(keys '|b' $A1 >/dev/null; mcp get_item '{"ref":"deck:team"}' | sed 's/^ok //' | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const p=JSON.parse(s).pages[0];console.log(p.pick+" + "+p.mix)})')" "A + B"
+fi
+if part flow; then
 # ↩ carries you to the end (request r261221-153522): pick, next page, after the last page Review, ↩ there confirms.
 flow() {
   echo '{"choices":{},"history":[]}' > $B/decisions.json
@@ -161,10 +179,7 @@ if [ -n "$DECK_SHOTS" ]; then
   flow '==' >/dev/null; cp $T/flow.png $DECK_SHOTS/deck-last-page.png
   flow '===' >/dev/null; cp $T/flow.png $DECK_SHOTS/deck-review.png
 fi
-rm -rf $T/origin.git; git init -q --bare $T/origin.git
-( cd $T/p && git init -q -b main && git add -A && git -c user.name=t -c user.email=t@t commit -q -m board && git remote add origin $T/origin.git && git push -q origin main ) 2>/dev/null
-phone "$P1"
-inbox answers >/dev/null
-ok "iPhone picks the blended option: no mix left" "$(q 'd.choices["team-1"].pick+"/"+d.choices["team-1"].mix')" "B/undefined"
+fi
+fi
 
 echo; echo "$PASS passed, $FAIL failed"; [ $FAIL = 0 ]

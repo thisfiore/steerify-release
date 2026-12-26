@@ -93,7 +93,9 @@ extension AppModel {
                         switch name {
                         case "pull": if o["why"] as? String == "review" { syncReviews(force: true) } else { syncPhoneInbox() }
                         case "hello": phones[projectId] = o["phones"] as? Int ?? 0
-                        case "phones": phones[projectId] = o["count"] as? Int ?? 0
+                        case "phones":
+                            phones[projectId] = o["count"] as? Int ?? 0
+                            PhonePushClock.shared.doors[projectId] = nil      // a phone opened the app: it may just have turned pushes on
                         default: break
                         }
                         name = ""
@@ -121,6 +123,7 @@ extension AppModel {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self else { return }
             hub.statusPending = false
+            self.schedulePhonePush()
             for p in self.projects {
                 guard let cfg = RelayConfig.of(p) else { continue }
                 let list: [[String: String]] = self.orderedSessions(of: p.id).filter { $0.kind == .claude && $0.status != .ended }.map {

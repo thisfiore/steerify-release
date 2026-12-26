@@ -5,7 +5,7 @@
 #   scripts/test-mac-test.sh --no-build
 cd "$(dirname "$0")/.."
 [ "$1" = --no-build ] || swift build >/dev/null || exit 1
-BIN=$(swift build --show-bin-path 2>/dev/null | tail -1)/SteerApp
+BIN=$PWD/.build/debug/SteerApp   # not asked to swift: it would wait for another session's build
 T=$(mktemp -d); T=${T:A}; SUITE=com.frenkfiore.steerify.testmactest.$$
 PIDS=()
 cleanup() { for p in $PIDS; do kill $p 2>/dev/null; done; rm -rf $T; for s in desk station evil; do defaults delete $SUITE.$s >/dev/null 2>&1; done }

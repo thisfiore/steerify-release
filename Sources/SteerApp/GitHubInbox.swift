@@ -150,6 +150,8 @@ extension AppModel {
         shareReviewTestHook()     // Review.swift
         shareTestTestHook()       // ShareTest.swift
         deckTestHook()            // Decks.swift
+        shareDeckTestHook()       // ShareDeck.swift
+        jumpTestHook()            // NextAcross.swift
         startAnswersLiveCheck()   // Answers.swift: replies set to Send when live go out once the fix is live
     }
 

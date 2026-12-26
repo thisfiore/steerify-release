@@ -55,7 +55,9 @@ extension AppModel {
 
     /// THE ship engine. Every ship button ends here. Runs the product's release script when it has one and nothing
     /// needs Claude (no notes to apply, no release note); otherwise one Claude session ships just this product.
-    func shipProduct(_ pr: ReleaseProduct, in p: Project, from: ProductState, items: [ShipItem], skipped: [ShipItem], note: String) {
+    /// `checks`: still to run, by that session; `checked`: passed on the Test Mac just now (ShipChecks.swift).
+    func shipProduct(_ pr: ReleaseProduct, in p: Project, from: ProductState, items: [ShipItem], skipped: [ShipItem], note: String,
+                     checks: [TestPlanPart] = [], checked: [String] = []) {
         let runs = ShipRuns.shared
         let key = p.id + "/" + pr.id
         if runs.active[key]?.phase == .shipping { runs.shown = key; return }
@@ -64,8 +66,9 @@ extension AppModel {
         runs.start(run)
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let notes = items.compactMap { notesHint("test:" + $0.id, in: p) }
-        if let cmd = pr.deploy, notes.isEmpty, note.isEmpty, let repo = pr.repo.flatMap({ p.resolveRepo($0) }) ?? p.repos.first {
-            runs.runDeploy(cmd, repo: repo, in: p, model: self, key: key)
+        if let cmd = pr.deploy, notes.isEmpty, note.isEmpty, checks.isEmpty, let repo = pr.repo.flatMap({ p.resolveRepo($0) }) ?? p.repos.first {
+            // The script can leave out what just passed there (its speed check, for one).
+            runs.runDeploy(checked.isEmpty ? cmd : "export STEERIFY_CHECKED=\(checked.joined(separator: ",")); " + cmd, repo: repo, in: p, model: self, key: key)
         } else {
             var x = ItemRef(ref: "release:" + p.id)!; x.title = "Release: " + pr.name
             var brief = "Ship only the product \(pr.name) (steerify.json → products → \(pr.id)) with these approved items, as one release:\n"
@@ -78,6 +81,8 @@ extension AppModel {
             if let how = pr.how { brief += "\nHow it ships: " + how }
             if let cmd = pr.deploy { brief += "\nIts release command: `\(cmd)` (run it once the items are ready)." }
             if !note.isEmpty { brief += "\n\nThe user's release note (follow it: version, what to include or hide, who gets it):\n" + note }
+            if !checks.isEmpty { brief += Self.checksBrief(checks, mac: TestMac.shared.peer != nil) }
+            else if !checked.isEmpty { brief += "\n\nPassed on the Test Mac just now, don't run them again: " + checked.joined(separator: ", ") + ". Run its release command with STEERIFY_CHECKED=\(checked.joined(separator: ","))." }
             brief += "\n\nLeave the other products alone. Re-deliver each shipped item with status live, keepVerdict true."
             start(projectId: p.id, item: x, intent: .ship, extraBrief: brief, also: items.map { "test:" + $0.id })
         }
@@ -88,7 +93,9 @@ extension AppModel {
     /// A run's product shows a new version: mark its items live and their key results done (from any tab).
     func landShips(_ p: Project, states: [String: ProductState]) {
         let live = Set(board(for: p).ships.filter { $0.status == "live" }.map(\.id))
-        let landed = ShipRuns.shared.check(project: p.id, states: states, live: live).flatMap(\.itemIds)
+        let runs = ShipRuns.shared.check(project: p.id, states: states, live: live)
+        for r in runs { checkReleased(r, version: states[r.product.id]?.version ?? "live", in: p) }
+        let landed = runs.flatMap(\.itemIds)
         guard !landed.isEmpty, AppModel.mayWriteBoards else { return }
         let items = board(for: p).ships.filter { landed.contains($0.id) && $0.status != "live" }
         if !items.isEmpty { setLive(items, in: p, live: true); _ = markRoadsDone(of: items, in: p) }
@@ -134,6 +141,7 @@ struct ShipHost: View {
 struct ShipSheet: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var runs = ShipRuns.shared
+    @ObservedObject private var gates = ShipChecks.shared
     let project: Project
     let product: ReleaseProduct
     let highlight: String?
@@ -142,6 +150,7 @@ struct ShipSheet: View {
 
     private var noteKey: String { "releaseNote." + project.id + "." + product.id }
     private func close() { runs.ask = nil }
+    private func clearNote() { note = ""; Prefs.store.removeObject(forKey: noteKey) }
 
     var body: some View {
         let items = model.readyItems(product, in: project)
@@ -151,6 +160,7 @@ struct ShipSheet: View {
         let left = items.filter { skip.contains($0.id) && !shipping.contains($0.id) }
         let commits = state?.unreleased ?? 0
         let canShip = state != nil && (!picked.isEmpty || commits > 0)
+        let gate = gates.gates[project.id + "/" + product.id]
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea().onTapGesture(perform: close)
             VStack(alignment: .leading, spacing: 10) {
@@ -176,6 +186,27 @@ struct ShipSheet: View {
                           (state?.dirty ?? 0) > 0 ? "\(state!.dirty) uncommitted" : nil].compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: S(11), design: .monospaced)).foregroundStyle(Brand.mute)
                 }
+                if let gate {
+                    ShipChecksBox(gate: gate)
+                    HStack(spacing: 10) {
+                        Button(gate.state == .failed ? "Cancel" : "Stop") { gates.drop(gate.key); close() }.buttonStyle(.plain)
+                            .font(.system(size: S(12))).foregroundStyle(Brand.mute)
+                        Spacer()
+                        if gate.state == .failed {
+                            Button {
+                                guard let st = state else { return }
+                                let ok = gate.passed
+                                gates.drop(gate.key)
+                                model.shipProduct(product, in: project, from: st, items: picked, skipped: left, note: note, checked: ok)
+                                clearNote(); close()
+                            } label: { PixelGhost(title: "Ship anyway") }.buttonStyle(SteerButton()).disabled(!canShip)
+                            PixelCTA(title: "Fix with Claude", color: Brand.claude, small: true, icon: "claude") { model.fixCheck(gate, product: product) }
+                        } else {
+                            Text("Ships by itself when they pass").font(.system(size: S(11.5))).foregroundStyle(Brand.mute)
+                            PixelCTA(title: "Keep working", color: Brand.amber, small: true, icon: "play", action: close).keyboardShortcut(.cancelAction)
+                        }
+                    }
+                } else {
                 Text("RELEASE NOTE · OPTIONAL").font(Brand.label(8.5)).tracking(0.8).foregroundStyle(Brand.mute).padding(.top, 2)
                 TextField("For Claude: major or minor? Leave something out? Hide a half-done feature behind a flag? Only for some users?",
                           text: $note, axis: .vertical)
@@ -192,12 +223,13 @@ struct ShipSheet: View {
                              subtitle: picked.isEmpty ? "its commits" : picked.count == items.count ? "all ready · one release" : "\(left.count) wait",
                              color: Brand.green, icon: "rocket") {
                         guard let st = state else { return }
-                        model.shipProduct(product, in: project, from: st, items: picked, skipped: left, note: note)
-                        note = ""; Prefs.store.removeObject(forKey: noteKey)
-                        close()
+                        let checking = model.shipWithChecks(product, in: project, from: st, items: picked, skipped: left, note: note)
+                        clearNote()
+                        if !checking { close() }
                     }
                     .disabled(!canShip).opacity(canShip ? 1 : 0.4)
                     .keyboardShortcut(.defaultAction)
+                }
                 }
             }
             .padding(20)
@@ -208,6 +240,9 @@ struct ShipSheet: View {
             .shadow(color: .black.opacity(0.5), radius: 30, y: 10)
         }
         .task(id: product.id) {
+            // Test copies only: the checks as they look.
+            let a = CommandLine.arguments
+            if a.contains("--background"), let i = a.firstIndex(of: "--ship-checks-demo"), i + 1 < a.count { gates.demo(a[i + 1], key: project.id + "/" + product.id, project: project.id, product: product.id) }
             if note.isEmpty { note = Prefs.store.string(forKey: noteKey) ?? "" }
             let pr = product, p = project
             state = await Task.detached(priority: .userInitiated) { ProductState.read(pr, in: p) }.value

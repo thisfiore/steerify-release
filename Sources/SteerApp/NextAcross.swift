@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 /// ⌘J across projects (request r261123-100223, choice next-cross-order).
+/// It walks what only you can do: every choice to make, every card to test, and the sessions stuck until you answer or
+/// press Go on (request r261224-124414). Work to start (START), drafts and roadmap items are in Ready, never here.
 /// Order: items of a focused chapter (any project, BoardStore.inFocus) first, then this project, then the other projects.
 /// Only the user's own move (⌘J, a click) changes the project in the window.
 struct NextEntry: Identifiable {
@@ -20,7 +22,7 @@ extension AppModel {
             var all: [NextEntry] = []
             for p in switcherProjects {
                 let b = board(for: p)
-                for s in nextSteps(p) where s.urgent {
+                for s in jumpSteps(p) {
                     all.append(NextEntry(projectId: p.id, projectName: p.name, step: s, focused: b.inFocus(s.ref)))
                 }
             }
@@ -33,6 +35,28 @@ extension AppModel {
                 return (order[a.projectId] ?? 99) < (order[b.projectId] ?? 99)
             }
         }
+    }
+
+    /// One project's part of the ⌘J walk. A deck is one step, however many of its pages are open.
+    func jumpSteps(_ p: Project) -> [NextStep] { TurnMemo.get("jump:" + p.id) { computeJumpSteps(p) } }
+    private func computeJumpSteps(_ p: Project) -> [NextStep] {
+        let b = board(for: p)
+        var out: [NextStep] = [], seen = Set<String>()
+        func add(_ n: NextStep) { if seen.insert(n.ref).inserted { out.append(n) } }
+        // A deck you started and did not confirm: Claude has heard nothing yet.
+        for dk in b.decks where b.deckSent(dk) == nil && b.deckPicked(dk) > 0 {
+            let all = b.deckPicked(dk) == b.pages(of: dk).count
+            add(NextStep(ref: "deck:" + dk.id, title: dk.title, reason: all ? "deck to confirm" : "deck to pick", score: 70, jump: true))
+        }
+        for s in nextSteps(p) where s.jump {
+            if s.ref.hasPrefix("choice:"), s.score < 100, let dk = b.decisions.first(where: { "choice:" + $0.id == s.ref })?.deck.flatMap(b.deck) {
+                add(NextStep(ref: "deck:" + dk.id, title: dk.title, reason: "deck to pick", score: s.score, jump: true))
+            } else { add(s) }
+        }
+        for s in sessions(of: p.id) where s.running && s.status == .idle {
+            if case .next? = outlook(s) { add(NextStep(ref: "session:\(s.id)", title: s.title, reason: "stopped · press Go on", score: 95, jump: true)) }
+        }
+        return out
     }
 
     /// What ⌘J goes to now: the first one not visited in this walk.
@@ -51,6 +75,18 @@ extension AppModel {
         let i = list.firstIndex { $0.id == e.id } ?? 0
         nextSeen.insert(e.id)
         go(e, position: "\(i + 1)/\(list.count)")
+    }
+
+    /// Test hook: `--background --jump-list [s]`: print what ⌘J walks, in order, and the item open full screen, then quit.
+    func jumpTestHook() {
+        let a = CommandLine.arguments
+        guard a.contains("--background"), let i = a.firstIndex(of: "--jump-list") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + ((i + 1 < a.count ? Double(a[i + 1]) : nil) ?? 3)) { [weak self] in
+            guard let self else { exit(1) }
+            print("jump: " + self.nextAcross().map { "\($0.step.ref)=\(NextUp.tag($0.step.reason))" }.joined(separator: " "))
+            print("open: \(self.preview?.ref ?? "none")")
+            fflush(stdout); exit(0)
+        }
     }
 
     /// Open one entry (from ⌘J or the list): switch project if it is elsewhere, and say so.
@@ -103,7 +139,7 @@ struct NextAcrossList: View {
         }
         return VStack(alignment: .leading, spacing: 2) {
             if list.isEmpty {
-                Text("Nothing waits on you").font(.system(size: S(12))).foregroundStyle(Brand.mute).padding(8)
+                Text("Nothing to choose or test").font(.system(size: S(12))).foregroundStyle(Brand.mute).padding(8)
             }
             ForEach(groups, id: \.title) { g in
                 HStack(spacing: 6) {
@@ -129,7 +165,7 @@ struct NextAcrossList: View {
                 }
             }
             Divider().padding(.top, 4)
-            Text("⌘J walks this list · it changes project only when you go")
+            Text("Choices, tests and sessions stuck on you · work to start is in Ready")
                 .font(.system(size: S(10.5))).foregroundStyle(Brand.mute).padding(.horizontal, 8).padding(.vertical, 4)
         }
         .padding(6).frame(width: S(380))

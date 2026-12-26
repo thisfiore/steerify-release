@@ -5,15 +5,15 @@ import AppKit
 // with its news as a badge and its own menu (open, check / remove with Claude); "+" opens the Standards gallery.
 // Design system pieces: "Icon button" + "Popover menu" (design/design.json, group Plug-ins).
 
-/// A standard's sprite (crab = Feedback, palette = Design system), drawn on a pixel grid.
+/// A standard's sprite (crab = Feedback, palette = Design system, mac = Test Mac), drawn on a pixel grid.
 struct StandardSprite: View {
     let icon: String?
     var px: CGFloat = 2
-    private var rows: [String] { icon == "palette" ? StandardCover.palette : StandardCover.crab }
+    private var rows: [String] { icon == "palette" ? StandardCover.palette : icon == "mac" ? StandardCover.mac : StandardCover.crab }
     private var colors: [Character: Color] {
         icon == "palette"
             ? ["p": Color(hex: 0xc9a36b), "1": Brand.amber, "2": Brand.blue, "3": Brand.green, "4": Brand.violet, "b": Brand.cream]
-            : ["r": Color(hex: 0xe0533d), "c": Brand.cream]
+            : ["r": Color(hex: 0xe0533d), "c": Brand.cream, "f": Brand.cream, "g": Brand.green, "s": Brand.mute]
     }
     var body: some View {
         let w = CGFloat(rows.map(\.count).max() ?? 0), h = CGFloat(rows.count)
@@ -28,10 +28,10 @@ struct StandardSprite: View {
 
 @MainActor
 extension Standard {
-    /// News worth a badge: Feedback = reports from your users not picked up yet.
-    func news(in p: Project) -> Int {
-        guard id == "feedback" else { return 0 }
-        return RequestLog.cached(p.boardDir).filter { $0.fromFeedback && $0.status == "filed" }.count
+    /// News worth a badge: Feedback = reports from your users that wait for you (the same ones the list shows).
+    func news(in p: Project, _ model: AppModel) -> [BoardRequest] {
+        guard id == "feedback" else { return [] }
+        return model.waitingRequests(p).filter { $0.fromFeedback || $0.fromGitHub }
     }
     /// Links the installed standard offers in its menu.
     func links(in p: Project) -> [(String, URL)] {
@@ -65,7 +65,7 @@ struct PluginIcon: View {
     let project: Project
     @State private var open = false
     var body: some View {
-        let n = standard.news(in: project)
+        let n = standard.news(in: project, model).count
         Button { open.toggle() } label: {
             StandardSprite(icon: standard.icon, px: S(2))
                 .frame(width: S(34), height: S(28))
@@ -81,39 +81,98 @@ struct PluginIcon: View {
         }
         .buttonStyle(SteerButton())
         .help(standard.name + (n > 0 ? " · \(n) new" : ""))
-        .popover(isPresented: $open, arrowEdge: .bottom) { menu(n) }
+        .popover(isPresented: $open, arrowEdge: .bottom) { PluginMenu(standard: standard, project: project) { open = false } }
     }
+}
 
-    private func menu(_ n: Int) -> some View {
+/// A plug-in's menu. The title is its main action (Feedback: the list of reports), and each new report is a row
+/// that opens the list on it (request r261224-123335: clicking the title or the red pill did nothing).
+struct PluginMenu: View {
+    @EnvironmentObject var model: AppModel
+    let standard: Standard
+    let project: Project
+    var close: () -> Void = {}
+    static let cap = 4
+
+    var body: some View {
+        let news = standard.news(in: project, model)
         VStack(alignment: .leading, spacing: S(2)) {
-            HStack(spacing: S(8)) {
+            MenuRow(action: { close(); main() }) {
                 StandardSprite(icon: standard.icon, px: S(2))
-                Text(standard.name).font(.system(size: S(13), weight: .semibold)).foregroundStyle(.white)
-                Spacer()
-                if n > 0 { Pill(text: "\(n) new", color: Brand.red) }
-            }.padding(.bottom, S(4))
+                Text(standard.name).font(.system(size: S(13), weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                Spacer(minLength: S(6))
+                if !news.isEmpty { Pill(text: "\(news.count) new", color: Brand.red) }
+                Image(systemName: "chevron.right").font(.system(size: S(9), weight: .semibold)).foregroundStyle(Brand.mute)
+            }
+            .help(standard.id == "feedback" ? "Open the list: every report from your users" : "Open \(standard.name)")
+            ForEach(news.prefix(Self.cap)) { r in
+                MenuRow(action: { close(); openList(r.id) }) {
+                    Text(r.kind.short).font(.system(size: S(10), weight: .semibold)).foregroundStyle(r.kind.color)
+                        .frame(width: S(48), alignment: .leading)
+                    Text(r.title ?? r.short).font(.system(size: S(12))).foregroundStyle(Brand.ink).lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 0)
+                }
+                .help(String(r.text.prefix(220)))
+            }
+            if news.count > Self.cap {
+                MenuRow(action: { close(); openList() }) {
+                    Text("See all \(news.count)").font(.system(size: S(12), weight: .semibold)).foregroundStyle(Brand.amber)
+                    Spacer(minLength: 0)
+                }
+            }
+            line
+            if standard.id == "test-mac" {
+                row("How it is tested") { main() }
+            }
             if let m = standard.hostedMockup(in: project) {
                 row("Open") { model.mockupOpen = MockupOpen(projectId: project.id, mockup: m) }
             }
             ForEach(standard.links(in: project), id: \.0) { t, u in row(t, external: true) { NSWorkspace.shared.open(u) } }
             row("Check with Claude", claude: true) { model.installStandard(standard, in: project) }
-            Rectangle().fill(Brand.line).frame(height: 1).padding(.vertical, S(3))
+            line
             row("Remove with Claude…", muted: true) { model.removeStandard(standard, in: project) }
         }
-        .padding(S(10)).frame(width: S(240))
+        .padding(S(8)).frame(width: S(316))
         .background(Brand.panel)
     }
 
+    private var line: some View { Rectangle().fill(Brand.line).frame(height: 1).padding(.vertical, S(3)) }
+
+    private func main() {
+        if standard.id == "feedback" { openList() }
+        else if standard.id == "test-mac" { Prefs.store.set(BoardTab.release.rawValue, forKey: Prefs.boardTab) }     // its plan is there
+        else if let m = standard.hostedMockup(in: project) { model.mockupOpen = MockupOpen(projectId: project.id, mockup: m) }
+        else { model.galleryTab = "standards"; model.recipesOpen = true }
+    }
+
+    private func openList(_ id: String? = nil) {
+        model.requestsListSeed = RequestsListSeed(filter: .users, request: id)
+        model.requestsListOpen = true
+    }
+
     private func row(_ title: String, claude: Bool = false, external: Bool = false, muted: Bool = false, _ run: @escaping () -> Void) -> some View {
-        Button { open = false; run() } label: {
-            HStack(spacing: S(6)) {
-                if claude { ClaudeSpark(size: S(10), color: Brand.claude) }
-                Text(title).font(.system(size: S(12.5))).foregroundStyle(muted ? Brand.mute : claude ? Brand.claude : Brand.ink)
-                Spacer()
-                if external { Image(systemName: "arrow.up.right").font(.system(size: S(9))).foregroundStyle(Brand.mute) }
-            }
-            .padding(.horizontal, S(6)).padding(.vertical, S(6)).contentShape(Rectangle())
-        }.buttonStyle(SteerButton())
+        MenuRow(action: { close(); run() }) {
+            if claude { ClaudeSpark(size: S(10), color: Brand.claude) }
+            Text(title).font(.system(size: S(12.5))).foregroundStyle(muted ? Brand.mute : claude ? Brand.claude : Brand.ink)
+            Spacer(minLength: 0)
+            if external { Image(systemName: "arrow.up.right").font(.system(size: S(9))).foregroundStyle(Brand.mute) }
+        }
+    }
+}
+
+/// One line of a popover menu: the whole width clicks and lights up under the pointer.
+struct MenuRow<Content: View>: View {
+    let action: () -> Void
+    @ViewBuilder var content: Content
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: S(7)) { content }
+                .padding(.horizontal, S(6)).padding(.vertical, S(6))
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(hover ? 0.07 : 0)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).pointerStyle(.link).onHover { hover = $0 }
     }
 }
 

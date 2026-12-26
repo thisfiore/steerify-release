@@ -135,15 +135,15 @@ struct FeatureStrip: View {
             let pics = useDesign ? m.design : m.tested
             VStack(alignment: .leading, spacing: 5) {
                 if !pics.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(Array(pics.prefix(compact ? 3 : 4).enumerated()), id: \.offset) { i, p in
+                    FittingThumbs(count: pics.count, most: compact ? 3 : 4) { n in
+                        ForEach(Array(pics.prefix(n).enumerated()), id: \.offset) { i, p in
                             BoardImage(dir: board.project.boardDir, path: p.pic.path, height: S(compact ? 46 : 64), focus: p.pic.focus) { open(pics, i) }
                                 .frame(width: S(compact ? 80 : 112))
                                 .help(p.pic.caption)
                         }
-                        if pics.count > (compact ? 3 : 4) {
-                            Button("+\(pics.count - (compact ? 3 : 4))") { open(pics, compact ? 3 : 4) }
-                                .buttonStyle(SteerButton()).font(.system(size: S(11), weight: .semibold)).foregroundStyle(Brand.mute)
+                        if pics.count > n {
+                            Button("+\(pics.count - n)") { open(pics, n) }
+                                .buttonStyle(SteerButton()).font(.system(size: S(11), weight: .semibold)).foregroundStyle(Brand.mute).fixedSize()
                         }
                         phaseTag(useDesign ? "DESIGN" : "TESTED", useDesign ? Brand.amber : Brand.blue)
                         if !m.design.isEmpty && !m.tested.isEmpty {

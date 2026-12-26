@@ -310,6 +310,7 @@ struct TerminalPane: View {
                         CloseWrappedButton(count: wrapped.count) { model.closeWrapped(projectId: project.id) }
                         if !split.folded.isEmpty { FoldedSessionsButton(count: split.folded.count, open: $othersOpen) }
                         FollowTabToggle()
+                        if let current { SessionRefTiles(session: current, project: project, size: 20) }
                         layoutToggle
                         NewSessionButton(project: project)
                     }
@@ -328,7 +329,11 @@ struct TerminalPane: View {
                             layoutToggle
                             NewSessionButton(project: project)
                         }.padding(.bottom, 2)
-                        FollowTabToggle().padding(.bottom, 2)
+                        HStack(spacing: 4) {
+                            FollowTabToggle()
+                            Spacer(minLength: 4)
+                            if let current { SessionRefTiles(session: current, project: project, size: 20) }
+                        }.padding(.bottom, 2)
                         ScrollView {
                             VStack(alignment: .leading, spacing: 3) {
                                 // To ship and Done grouped, one line each (request r261204-180748).

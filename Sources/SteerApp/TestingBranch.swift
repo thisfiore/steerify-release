@@ -124,15 +124,33 @@ struct TestingBranch {
             inside.append(f)
         }
 
-        // On top of the testing branch as it is now, so it only ever moves forward.
+        let done = try land(cur, on: target, remote: remote, message: "Testing: \(inside.joined(separator: " + "))")
+        return Built(commit: done, branch: target, features: inside, leftOut: out, notCommitted: snap.left)
+    }
+
+    /// Exactly what a release of `product` would ship: the release branch as it is here (or on origin, when that is ahead),
+    /// no other feature in it. On its own branch, steer-test/release-<product>. Nothing is pushed yet.
+    func release(_ product: String) throws -> Built {
+        let f = git(["fetch", "--quiet", "--no-tags", "origin", "+refs/heads/\(base):refs/remotes/origin/\(base)"])
+        guard f.code == 0 else { throw Failure(why: "could not reach origin: \(String(f.err.suffix(300)))") }
+        guard let there = commit("refs/remotes/origin/" + base) else { throw Failure(why: "no branch \(base) on origin") }
+        let here = commit("refs/heads/" + base) ?? there
+        func has(_ a: String, _ b: String) -> Bool { git(["merge-base", "--is-ancestor", b, a]).code == 0 }
+        guard has(here, there) || has(there, here) else { throw Failure(why: "\(base) here and on origin went separate ways: bring them together first") }
+        let cur = has(here, there) ? here : there, target = "steer-test/release-" + product
+        let done = try land(cur, on: target, remote: true, message: "Testing before release: \(product)")
+        return Built(commit: done, branch: target, features: [base], leftOut: [], notCommitted: [])
+    }
+
+    /// `cur`'s files as a new commit on top of the branch as it is now, so it only ever moves forward.
+    private func land(_ cur: String, on target: String, remote: Bool, message: String) throws -> String {
         let old = try tip(of: target, remote: remote)
         let tree = try must(["rev-parse", cur + "^{tree}"], "reading the result")
-        let message = "Testing: \(inside.joined(separator: " + "))\n\n\(Self.trailer)"
         let done: String
         if let old, git(["rev-parse", old + "^{tree}"]).out == tree { done = old }
-        else { done = try must(["commit-tree", tree] + (old.map { ["-p", $0] } ?? []) + ["-p", cur, "-m", message], "the testing commit") }
+        else { done = try must(["commit-tree", tree] + (old.map { ["-p", $0] } ?? []) + ["-p", cur, "-m", message + "\n\n" + Self.trailer], "the testing commit") }
         _ = try must(["update-ref", "refs/steerify/built/" + target, done], "keeping the testing commit")
-        return Built(commit: done, branch: target, features: inside, leftOut: out, notCommitted: snap.left)
+        return done
     }
 
     /// Where the testing branch stands; refuses one that somebody else made.

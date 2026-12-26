@@ -77,6 +77,7 @@ struct PixelIcon: View {
         "update": ["..#####..", ".#.....#.", "#.......#", "#.....###", "#......#.", "###......", ".#.....#.", "..#.....#", "..#####.."],
         "cross": [".........", ".##...##.", ".###.###.", "..#####..", "...###...", "..#####..", ".###.###.", ".##...##.", "........."],
         "check": [".........", "........#", ".......##", "#.....##.", "##...##..", ".##.##...", "..###....", "...#.....", "........."],
+        "copy": ["######...", "#....#...", "#..######", "#..#....#", "#..#....#", "####....#", "...#....#", "...#....#", "...######"],
         "phone": ["..#####..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#...#..", "..#.#.#..", "..#####.."],
     ]
     var body: some View {
@@ -1388,10 +1389,8 @@ struct ShipCard: View {
         if pick == k || main {
             PixelCTA(title: title, color: c, icon: icon, selected: pick == k) {   // never icon-only
                 if k == "ok" && okShips { model.authoriseShip(item, in: board.project) }
-                else if k == "ok", let ph = board.testPhase(item), ph.prodNow, board.testRefines(item).isEmpty {
-                    // Only the prod test is left: the OK is its Looks right, and closes the card.
-                    board.setShipAnswer(item, tests: Dictionary(uniqueKeysWithValues: ph.prod.map { ($0, ["ok": true]) }), pick: "ok", note: nil)
-                } else { board.setShip(item, pick: k) }
+                else if k == "ok" { board.okShip(item) }
+                else { board.setShip(item, pick: k) }
             }
                 .help(pick == k ? "Your verdict" : k == "ok" && okShips ? "Your OK authorises the session to ship it · the prod test comes back here once it is live" : suggested == k ? "What your test answers point to" : title)
         } else {
@@ -1926,6 +1925,7 @@ struct RoadTrackView: View {
             }
             .buttonStyle(.plain)
             .help("Open this chapter")
+            CopyRefTile(what: "chapter", projectId: board.project.id, size: 20) { CopyRef.chapter(track, project: board.project) }
             FocusStar(board: board, chapter: track)
             SessionChip(projectId: board.project.id, ref: "track:" + BoardFiles.slug(track))
         }
@@ -1951,6 +1951,7 @@ struct RoadTrackView: View {
                     ChapterRules(board: board, chapter: track)
                 }
                 Spacer(minLength: 0)
+                CopyRefTile(what: "chapter", projectId: board.project.id, size: 20) { CopyRef.chapter(track, project: board.project) }
                 FocusStar(board: board, chapter: track)
                 Button { setCollapsed(true) } label: {
                     Image(systemName: "chevron.up").font(.system(size: S(10), weight: .bold)).foregroundStyle(Brand.mute)

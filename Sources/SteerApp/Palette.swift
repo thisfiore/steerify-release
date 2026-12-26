@@ -268,7 +268,7 @@ enum PaletteIndex {
         }
         return [
             cmd("request", "New request", "A fix, a refinement, a feature or a question: Steerify files it in the right place", "⌘N", "add ask idea bug") { $0.requestOpen = true },
-            cmd("next", "Next thing for you", "Jump to the item that waits on you", "⌘J", "jump waiting") { $0.jumpNext() },
+            cmd("next", "Next thing for you", "Next choice, test or stuck session", "⌘J", "jump waiting") { $0.jumpNext() },
             cmd("claude", "New Claude session", "A free Claude Code session in this project", nil, "terminal start open") { _ = $0.newSession(.claude) },
             cmd("shell", "New shell", "A plain terminal in this project", nil, "terminal zsh") { _ = $0.newSession(.shell) },
             cmd("layout", "Sessions: tabs on top / list beside", "Switch how sessions are laid out", "⌘B", "toggle sidebar panel") { _ in

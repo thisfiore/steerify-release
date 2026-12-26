@@ -106,12 +106,16 @@ enum RequestFilter: String, CaseIterable {
     var title: String { ["waiting": "Waiting", "open": "Open", "users": "From users", "all": "All"][rawValue]! }
 }
 
+/// What the list opens on: a filter, and the request to point at.
+struct RequestsListSeed { var filter: RequestFilter; var request: String? }
+
 /// Board › All Requests… (⇧⌘R): every request of the project, searchable.
 struct RequestsListView: View {
     @EnvironmentObject var model: AppModel
     let project: Project
     @State private var query = ""
     @State private var filter: RequestFilter = .all
+    @State private var pointed: String?
     @FocusState private var focused: Bool
     @ObservedObject private var inbox = InboxCheck.shared   // redraw when the check files something
 
@@ -132,7 +136,9 @@ struct RequestsListView: View {
             let hay = [r.text, r.title ?? "", r.reporter ?? "", r.chapter ?? "", r.note ?? "", r.kind.label, r.status, r.id].joined(separator: " ").lowercased()
             return words.allSatisfy { hay.contains($0) }
         }
-        let shown = found.filter { matches($0, filter, waiting: waiting) }
+        let hits = found.filter { matches($0, filter, waiting: waiting) }
+        // From users: the ones waiting for you first.
+        let shown = filter == .users ? hits.filter { waiting.contains($0.id) } + hits.filter { !waiting.contains($0.id) } : hits
         GeometryReader { geo in
             ZStack(alignment: .top) {
                 Color.black.opacity(0.55).ignoresSafeArea().onTapGesture { close() }
@@ -170,15 +176,21 @@ struct RequestsListView: View {
                     }
                     .padding(.horizontal, 18).padding(.bottom, 12)
                     Divider().overlay(Brand.line)
-                    ScrollView {
+                    ScrollViewReader { scroll in ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
                             if shown.isEmpty {
                                 Text(all.isEmpty ? "No requests yet. ⌘N files one; your users' reports land here too." : "Nothing matches.")
                                     .font(.system(size: S(12))).foregroundStyle(Brand.mute).padding(.vertical, 20)
                             }
-                            ForEach(shown) { RequestLine(project: project, r: $0, onOpen: close) }
+                            ForEach(shown) { r in
+                                RequestLine(project: project, r: r, onOpen: close)
+                                    .background(RoundedRectangle(cornerRadius: 8).fill(r.id == pointed ? Brand.amberDim : .clear))
+                                    .id(r.id)
+                            }
                         }
                         .padding(.horizontal, 18).padding(.vertical, 10)
+                    }
+                    .onAppear { if let id = model.requestsListSeed?.request { DispatchQueue.main.async { scroll.scrollTo(id, anchor: .center) } } }
                     }
                     .frame(height: min(S(520), geo.size.height - S(200)))
                     Divider().overlay(Brand.line)
@@ -196,11 +208,13 @@ struct RequestsListView: View {
             }
         }
         .onAppear {
-            if !model.waitingRequests(project).isEmpty { filter = .waiting }
+            if let seed = model.requestsListSeed { filter = seed.filter; pointed = seed.request }
+            else if !model.waitingRequests(project).isEmpty { filter = .waiting }
             model.checkInboxesNow(project)   // new bugs from GitHub / the feedback form show up while it is open
             NSApp.keyWindow?.makeFirstResponder(nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focused = true }
         }
+        .onDisappear { model.requestsListSeed = nil }
         .onKeyPress(.escape) { if query.isEmpty { close() } else { query = "" }; return .handled }
     }
 

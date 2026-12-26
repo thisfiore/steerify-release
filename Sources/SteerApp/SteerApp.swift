@@ -591,6 +591,29 @@ struct SteerApp: App {
                 NSApp.terminate(nil)
             }
         }
+        // `--plugin-menu <id> <png> [x y]`: a plug-in's menu as a picture; with x y (points from the top-left) it is
+        // clicked there and what opened is printed (request r261224-123335). Invisible, as every test copy.
+        if let i = a.firstIndex(of: "--plugin-menu"), i + 2 < a.count, let p = m.project, let s = StandardLibrary.all().first(where: { $0.id == a[i + 1] }) {
+            let out = a[i + 2], x = i + 4 < a.count ? Double(a[i + 3]) : nil, y = i + 4 < a.count ? Double(a[i + 4]) : nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                let menu = PluginMenu(standard: s, project: p).environmentObject(m).preferredColorScheme(.dark)
+                let r = ImageRenderer(content: menu); r.scale = 5
+                if let img = r.nsImage, let t = img.tiffRepresentation, let rep = NSBitmapImageRep(data: t) {
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
+                }
+                guard let x, let y else { return }
+                let host = NSHostingView(rootView: menu)
+                let mw = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false)
+                mw.isReleasedWhenClosed = false; mw.alphaValue = 0; mw.ignoresMouseEvents = true; mw.contentView = host; mw.orderBack(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    PerfBench.click(mw, x: x, y: y)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        FileHandle.standardError.write("PLUGIN-MENU \(Int(x)),\(Int(y)) size=\(Int(host.fittingSize.width))x\(Int(host.fittingSize.height)) list=\(m.requestsListOpen) request=\(m.requestsListSeed?.request ?? "-") mockup=\(m.mockupOpen != nil) gallery=\(m.recipesOpen)\n".data(using: .utf8)!)
+                        mw.orderOut(nil)
+                    }
+                }
+            }
+        }
         // `--session-column-shot <png> [s]`: the session column with To ship and Done grouped (request r261204-180748).
         if let i = a.firstIndex(of: "--session-column-shot"), i + 1 < a.count, let p = m.project, let repo = p.repos.first {
             let at = (i + 2 < a.count ? Double(a[i + 2]) : nil) ?? 3
@@ -757,6 +780,10 @@ struct SteerApp: App {
         if let i = a.firstIndex(of: "--ship-handoff-demo"), i + 1 < a.count {
             let stop = i + 2 < a.count && !a[i + 2].hasPrefix("--") ? a[i + 2] : "live"
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { ShipHandoffDemo.run(m, a[i + 1], stop: stop) }
+        }
+        if let i = a.firstIndex(of: "--ship-all-demo"), i + 1 < a.count {
+            let ids = a[i + 1].split(separator: ",").map(String.init), mode = i + 2 < a.count ? a[i + 2] : "ready", press = i + 3 < a.count && a[i + 3] == "press"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { ShipAllDemo.run(m, ids, mode: mode, press: press) }
         }
         if let i = a.firstIndex(of: "--shells-demo"), i + 1 < a.count { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { ShellsDemo.run(m, a[i + 1]) } }
         if a.contains("--names-demo") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { SessionNamesDemo.run(m) } }

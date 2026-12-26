@@ -30,6 +30,7 @@ struct TestJob: Codable, Identifiable, Equatable {
     var started: Double?
     var ended: Double?
     var told = false             // the session knows how it ended
+    var part: String?            // the part of the project's test plan (TestPlan.swift)
 
     var open: Bool { state == .waiting || state == .running }
     /// What the Test Mac gets: the job without anything about this Mac's folders or sessions.

@@ -78,3 +78,41 @@ enum ShipHandoffDemo {
         }
     }
 }
+
+// MARK: - Test hook: `--ship-all-demo <id,id,…> [ready|session|run] [press]` (background test copies only)
+// A dry idle session per To test id, then the buttons of the Ready to release row in the log. session = a release
+// session has the first product's items, run = a product run has them. press = clicks each button, says what it opened.
+enum ShipAllDemo {
+    @MainActor static func run(_ m: AppModel, _ ids: [String], mode: String, press: Bool) {
+        func log(_ s: String) { FileHandle.standardError.write(("[shipall] " + s + "\n").data(using: .utf8)!) }
+        guard CommandLine.arguments.contains("--background"), let p = m.project else { return }
+        var list: [TerminalSession] = []
+        for id in ids {
+            guard let ref = ItemRef(ref: "test:" + id), let s = m.start(projectId: p.id, item: ref, intent: .fix, dry: true, focus: false) else { log("no session \(id)"); continue }
+            s.status = .idle; s.statusAt = Date().addingTimeInterval(-600); list.append(s)
+        }
+        let items = m.board(for: p).ships.filter { ids.contains($0.id) }
+        if let first = items.first, let pr = m.product(of: first, in: p) {
+            let mine = items.filter { m.product(of: $0, in: p)?.id == pr.id }
+            if mode == "session" {
+                var x = ItemRef(ref: "release:" + p.id)!; x.title = "Release: " + pr.name
+                m.start(projectId: p.id, item: x, intent: .ship, dry: true, also: mine.map { "test:" + $0.id }, focus: false)?.status = .working
+            } else if mode == "run" {
+                var r = ShipRun(key: p.id + "/" + pr.id, projectId: p.id, product: pr, from: ProductState(), items: mine.map(\.title))
+                r.itemIds = mine.map(\.id)
+                ShipRuns.shared.start(r); ShipRuns.shared.shown = nil
+            }
+        }
+        TurnMemo.clear(); m.sessionsChanged()
+        let row = list.filter { m.sessionGroup($0) == .release }
+        let ships = m.groupShips(row, in: p)
+        log("row=\(row.count) buttons=\(ships.map(\.title).joined(separator: " | "))")
+        guard press else { return }
+        for b in ships {
+            ShipRuns.shared.ask = nil; ShipRuns.shared.shown = nil; m.focus = nil; m.selectedSession[p.id] = nil
+            b.act()
+            let sel = m.sessions.first { $0.id == m.selectedSession[p.id] }?.item?.ref
+            log("press \(b.title): sheet=\(ShipRuns.shared.ask?.productId ?? "-") run=\(ShipRuns.shared.shown ?? "-") session=\(sel ?? "-") focus=\(m.focus?.ref ?? "-")")
+        }
+    }
+}

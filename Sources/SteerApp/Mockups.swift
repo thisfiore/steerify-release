@@ -113,6 +113,20 @@ struct MockupThumb: View {
     }
 }
 
+/// A line of fixed-width thumbnails that never gets wider than its place: as many as fit (up to `most`), the rest behind
+/// "+N". A line that is too wide widens the whole chapter header, and the column then cuts it on both sides (24 Dec).
+/// Every variant has the same height, so it is safe in the lazy list.
+struct FittingThumbs<Row: View>: View {
+    let count: Int
+    let most: Int
+    @ViewBuilder let row: (Int) -> Row
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Array((1...max(1, min(count, most))).reversed()), id: \.self) { n in HStack(spacing: 6) { row(n) } }
+        }
+    }
+}
+
 /// On a chapter: one line per mockup (current version), its screens as thumbnails. A click opens the viewer.
 struct MockupStrip: View {
     @EnvironmentObject var model: AppModel
@@ -132,19 +146,19 @@ struct MockupStrip: View {
                                     .padding(.horizontal, 4).padding(.vertical, 1)
                                     .overlay(RoundedRectangle(cornerRadius: 3).stroke(Brand.amber.opacity(0.5), lineWidth: 1))
                                 Text(m.title).font(.system(size: S(11.5), weight: .semibold)).foregroundStyle(Brand.cream).lineLimit(1)
-                                Text("\(cur.screens.count) screen\(cur.screens.count == 1 ? "" : "s")").font(.system(size: S(10.5))).foregroundStyle(Brand.mute)
+                                Text("\(cur.screens.count) screen\(cur.screens.count == 1 ? "" : "s")").font(.system(size: S(10.5))).foregroundStyle(Brand.mute).fixedSize()
                                 if pins > 0 { Text("\(pins) note\(pins == 1 ? "" : "s")").font(.system(size: S(10.5))).foregroundStyle(Brand.amber) }
                                 if verdict.ok { Text("✓ looks right").font(.system(size: S(10.5), weight: .semibold)).foregroundStyle(Brand.green) }
                             }
-                            HStack(spacing: 6) {
-                                ForEach(Array(cur.screens.prefix(5).enumerated()), id: \.offset) { i, s in
+                            FittingThumbs(count: cur.screens.count, most: 5) { n in
+                                ForEach(Array(cur.screens.prefix(n).enumerated()), id: \.offset) { i, s in
                                     MockupThumb(board: board, screen: s, cropped: true) { open(m, i) }
                                         .frame(width: S(s.device == "phone" ? 40 : 112))
                                         .help(s.caption)
                                 }
-                                if cur.screens.count > 5 {
-                                    Button("+\(cur.screens.count - 5)") { open(m, 5) }
-                                        .buttonStyle(SteerButton()).font(.system(size: S(11), weight: .semibold)).foregroundStyle(Brand.mute)
+                                if cur.screens.count > n {
+                                    Button("+\(cur.screens.count - n)") { open(m, n) }
+                                        .buttonStyle(SteerButton()).font(.system(size: S(11), weight: .semibold)).foregroundStyle(Brand.mute).fixedSize()
                                 }
                             }
                         }

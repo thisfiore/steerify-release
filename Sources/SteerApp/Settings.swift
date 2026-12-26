@@ -302,7 +302,7 @@ struct SettingsView: View {
         let groups: [(String, String, [([String], String)])] = [
             ("FIND", "search", [
                 (["⌘K"], "Search sessions and items · ↩ item + its session · ⌘↩ start a session"),
-                (["⌘J"], "Next thing that waits on you (board + its session)"),
+                (["⌘J"], "Next choice, test or stuck session, in any project"),
             ]),
             ("BOARD", "grid", [
                 (["⌘1", "…", "⌘5"], "To test · Choices · Requirements · Roadmap · Release"),

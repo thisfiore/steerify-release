@@ -110,6 +110,9 @@ struct SessionCardsPane: View {
         .onAppear { if CommandLine.arguments.contains("--cards-drawer") { drawer = true } }
         .onChange(of: hub.shown[project.id]) { _, v in if v != nil { withAnimation(.easeOut(duration: 0.2)) { drawer = true } } }
         .onReceive(NotificationCenter.default.publisher(for: .steerifyBoardReloaded)) { _ in tick += 1 }
+        .onReceive(NotificationCenter.default.publisher(for: .steerifyShowTerminal)) { n in
+            if n.object as? String == project.id { hub.shown[project.id] = nil; withAnimation(.easeOut(duration: 0.2)) { drawer = true } }
+        }
     }
     @State private var tick = 0
 
@@ -145,15 +148,19 @@ struct SessionCardsPane: View {
     @ViewBuilder private func group(_ g: SessionGroup, _ list: [TerminalSession]) -> some View {
         VStack(alignment: .leading, spacing: S(7)) {
             HStack(spacing: S(7)) {
-                Text(g.title.uppercased()).font(Brand.label(9)).tracking(0.8).foregroundStyle(g.color)
+                Text(g.title.uppercased()).font(Brand.label(9)).tracking(0.8).foregroundStyle(g.color).fixedSize()
                 Text("\(list.count)").font(Brand.label(9)).foregroundStyle(Brand.mute)
-                Rectangle().fill(Brand.line).frame(height: 1)
-                if g == .release, let ship = shipAll(list) {
-                    Button { model.askShip(projectId: project.id, product: ship.product.id) } label: {
-                        Text(ship.title + " →").font(.system(size: S(11), weight: .semibold)).foregroundStyle(Brand.violet)
-                            .padding(.horizontal, 8).padding(.vertical, 2)
-                            .background(Capsule().fill(Brand.violet.opacity(0.12))).overlay(Capsule().stroke(Brand.violet.opacity(0.45)))
-                    }.buttonStyle(SteerButton()).pointerStyle(.link).fixedSize()
+                Rectangle().fill(Brand.line).frame(height: 1).frame(minWidth: 8).layoutPriority(-1)
+                if g == .release {
+                    ForEach(model.groupShips(list, in: project)) { ship in
+                        Button(action: ship.act) {
+                            Text(ship.title + (ship.shipping ? "" : " →")).font(.system(size: S(11), weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                                .foregroundStyle(ship.shipping ? Brand.blue : Brand.violet)
+                                .padding(.horizontal, 8).padding(.vertical, 2)
+                                .background(Capsule().fill((ship.shipping ? Brand.blue : Brand.violet).opacity(0.12)))
+                                .overlay(Capsule().stroke((ship.shipping ? Brand.blue : Brand.violet).opacity(0.45)))
+                        }.buttonStyle(SteerButton()).pointerStyle(.link).help(ship.help)
+                    }
                 }
                 if g == .done {
                     Button("Close all") { model.closeWrapped(projectId: project.id) }
@@ -172,17 +179,6 @@ struct SessionCardsPane: View {
                 }
             }
         }
-    }
-
-    /// "Ship Mac app · 10": the product the ready sessions ship with (the first one that names one).
-    private func shipAll(_ list: [TerminalSession]) -> (product: ReleaseProduct, title: String, count: Int)? {
-        let b = model.board(for: project)
-        for s in list {
-            guard let t = model.yourTurn(s), t.ref.hasPrefix("release:") else { continue }
-            let id = String(t.ref.dropFirst("release:".count))
-            if let item = b.ships.first(where: { $0.id == id }), let l = model.shipLabel(item, in: project) { return l }
-        }
-        return nil
     }
 
     // MARK: terminal drawer
@@ -207,6 +203,7 @@ struct SessionCardsPane: View {
                         Text(s.moodWord).font(.system(size: S(11))).foregroundStyle(s.moodColor)
                         Spacer()
                     }
+                    SessionRefTiles(session: s, project: project)
                     CloseTile(size: 22, help: "Back to the cards (⌃`)") { withAnimation(.easeOut(duration: 0.2)) { drawer = false } }
                 }
                 .padding(.horizontal, S(12)).padding(.vertical, S(6))

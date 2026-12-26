@@ -262,6 +262,8 @@ final class TestMac: ObservableObject {
         var j = jobs[i]; f(&j)
         if j != jobs[i] { jobs[i] = j; j.save() }
     }
+    /// A test the app itself sends: a check before a release, or of the release (ShipChecks.swift).
+    func add(_ j: TestJob) { j.save(); added(j.id) }
     private func added(_ id: String) {
         guard role == .desk, !jobs.contains(where: { $0.id == id }), let j = TestJob.load(id) else { return }
         jobs.append(j)

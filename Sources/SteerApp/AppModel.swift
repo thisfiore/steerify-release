@@ -32,6 +32,7 @@ final class AppModel: ObservableObject {
     /// ⌘K palette.
     @Published var paletteOpen = false
     @Published var requestsListOpen = false           // Board › All Requests… (RequestsList.swift)
+    var requestsListSeed: RequestsListSeed?              // the filter and the row it opens on (the Feedback plug-in's menu)
     @Published var galleryTab = "recipes"             // "standards" | "recipes": the Recipes & Standards gallery's tab
     @Published var recipesOpen = false                // "Start from a recipe" gallery (Recipes.swift)
     @Published var levelOpen = false                  // "How technical are you?" (Level.swift): first launch, until answered
@@ -174,6 +175,7 @@ final class AppModel: ObservableObject {
         startRelay()
         TestMac.shared.start(self)
         startBoardPublish()
+        startPhonePush()
         startBoardGuard()
         UserActivity.start()
     }
@@ -476,7 +478,8 @@ final class AppModel: ObservableObject {
             if projects.contains(where: { $0.id == pid }) { selectedProjectId = pid }
             newSession(.claude)
         case "open":       // steerify://open?project=sb&item=choice:<id> → that item on the board
-            if let ref = q["item"] ?? q["ref"], !ref.isEmpty { focusItem(projectId: pid, ref: ref) }
+            if let ref = q["item"] ?? q["ref"], ref.hasPrefix("session:") { openSessionLink(String(ref.dropFirst(8)), projectId: pid) }
+            else if let ref = q["item"] ?? q["ref"], !ref.isEmpty { focusItem(projectId: pid, ref: ref) }
         case "settings":   // steerify://settings?pane=testmac → Settings on that page
             if let pane = q["pane"].flatMap(SettingsView.Pane.init(rawValue:)) { Prefs.store.set(pane.rawValue, forKey: "settingsPane") }
             NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)

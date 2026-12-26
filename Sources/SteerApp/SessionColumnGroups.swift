@@ -32,6 +32,74 @@ extension AppModel {
     }
 }
 
+// MARK: - "Ship all" on the Ready to release row (request r261224-132518)
+
+/// One button at the end of the row, as "Close all" on Done: "Ship all · 3", or one per product when several wait.
+/// While a release has the items it says so ("Shipping Mac app…") instead of leaving the row without a button.
+struct GroupShip: Identifiable {
+    let id: String
+    let title: String
+    let help: String
+    var shipping = false
+    let act: @MainActor () -> Void
+}
+
+extension AppModel {
+    func groupShips(_ list: [TerminalSession], in p: Project) -> [GroupShip] {
+        let b = board(for: p), busy = shippingIds(p.id)
+        // The item each session waits to ship. The board's own turn: the session's is nil once a release has the item.
+        var ready: [ShipItem] = [], going: [ShipItem] = []
+        for s in list {
+            guard let item = s.item, let t = b.yourTurn(of: [item.ref] + s.alsoRefs), t.ref.hasPrefix("release:"),
+                  let x = b.ships.first(where: { $0.id == String(t.ref.dropFirst("release:".count)) }) else { continue }
+            if busy.contains(x.id) { going.append(x) } else { ready.append(x) }
+        }
+        var out: [GroupShip] = [], shipping = Set<String>()
+        for x in going {
+            let pr = product(of: x, in: p), key = pr?.id ?? "-"
+            guard shipping.insert(key).inserted else { continue }
+            out.append(GroupShip(id: "shipping:" + key, title: "Shipping \(pr?.name ?? "")".trimmingCharacters(in: .whitespaces) + "…",
+                                 help: "A release has these items. Click to see it.", shipping: true) { [weak self] in
+                self?.showRelease(of: x, product: pr, in: p)
+            })
+        }
+        // A product already shipping takes no second release: its new items wait for the next one.
+        var products: [ReleaseProduct] = [], loose: [ShipItem] = []
+        for x in ready {
+            guard let pr = product(of: x, in: p) else { loose.append(x); continue }
+            if !shipping.contains(pr.id), !products.contains(where: { $0.id == pr.id }) { products.append(pr) }
+        }
+        let one = products.count == 1 && loose.isEmpty && shipping.isEmpty
+        for pr in products {
+            let n = max(readyItems(pr, in: p).count, 1)
+            out.append(GroupShip(id: "ship:" + pr.id, title: one ? "Ship all · \(n)" : "Ship \(pr.name) · \(n)",
+                                 help: "Ship \(pr.name) with its \(n) ready item\(n == 1 ? "" : "s"): you check the list first") { [weak self] in
+                self?.askShip(projectId: p.id, product: pr.id)
+            })
+        }
+        // No product owns them: the Release tab ships them.
+        if let x = loose.first {
+            out.append(GroupShip(id: "ship:-", title: products.isEmpty && shipping.isEmpty ? "Ship all · \(loose.count)" : "Ship others · \(loose.count)",
+                                 help: "Open them on the Release tab") { [weak self] in
+                self?.focusItem(projectId: p.id, ref: "release:" + x.id)
+            })
+        }
+        return out
+    }
+
+    /// The release that has this item: its shipping window, else the Claude session doing it, else the Release tab.
+    private func showRelease(of x: ShipItem, product pr: ReleaseProduct?, in p: Project) {
+        if let pr, let r = ShipRuns.shared.active[p.id + "/" + pr.id], r.phase == .shipping { ShipRuns.shared.shown = r.key; return }
+        if let s = sessions.first(where: { $0.projectId == p.id && $0.running && $0.item?.ref.hasPrefix("release:") == true
+            && $0.alsoRefs.contains("test:" + x.id) }) {
+            selectedSession[p.id] = s.id
+            NotificationCenter.default.post(name: .steerifyShowTerminal, object: p.id)
+            return
+        }
+        focusItem(projectId: p.id, ref: "release:" + x.id)
+    }
+}
+
 struct SessionColumnList: View {
     @EnvironmentObject var model: AppModel
     let project: Project

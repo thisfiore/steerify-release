@@ -372,14 +372,19 @@ struct DeckViewer: View {
         let picked = board.deckPicked(deck), total = pages.count
         let sent = board.deckSent(deck)
         return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(picked == total ? "REVIEW · ALL \(total) PICKED" : "REVIEW · \(picked) OF \(total) PICKED")
                     .font(Brand.label(10)).tracking(1).foregroundStyle(picked == total ? Brand.green : Brand.amber)
-                Text("Your picks, before Claude gets them").font(.system(size: S(22), weight: .bold)).foregroundStyle(.white)
+                Text(sent == nil ? "Your picks, before Claude gets them" : "What you decided").font(.system(size: S(22), weight: .bold)).foregroundStyle(.white)
+            }
+            Spacer()
+            if picked > 0 { ShareDeckButton(deck: deck, project: board.project) }
             }
             ScrollView {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)], spacing: 12) {
+                VStack(alignment: .leading, spacing: 18) {
                     ForEach(deck.topics, id: \.name) { t in reviewTopic(t) }
+                    DeckComments(deck: deck, project: board.project)
                 }
             }
             sendBar(deck, picked: picked, total: total, sent: sent)
@@ -392,54 +397,67 @@ struct DeckViewer: View {
         let ps = t.pages.compactMap { id in pages.first { $0.id == id } }
         let done = ps.filter { board.isDecided($0) }.count
         let all = done == ps.count
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Text((all ? "✓ " : "") + t.name.uppercased()).font(Brand.label(10)).tracking(0.9)
-                Spacer()
                 Text("\(done) / \(ps.count)").font(Brand.label(10))
+                Rectangle().fill(Brand.line).frame(height: 1)
             }
-            .foregroundStyle(all ? Brand.green : Brand.amber).padding(.bottom, 6)
-            ForEach(ps) { d in
-                Divider().overlay(Brand.line)
-                reviewRow(d)
+            .foregroundStyle(all ? Brand.green : Brand.amber)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: ps.count == 4 ? 4 : 3), spacing: 12) {
+                ForEach(ps) { d in reviewCard(d) }
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 11).fill(Brand.panel))
-        .overlay(RoundedRectangle(cornerRadius: 11).stroke(Brand.line))
     }
 
-    private func reviewRow(_ d: BoardDecision) -> some View {
-        let o = d.options.first { $0.id == pick(d) }
-        let n = board.verdict(d.id).note
+    /// One decision in the recap: the picture of your pick (what you blended in beside it), then its name and your note.
+    /// Not picked yet = the suggested option, faded. A click opens the page.
+    private func reviewCard(_ d: BoardDecision) -> some View {
+        _ = snaps.version
+        let o = d.options.first { $0.id == pick(d) }, mix = board.deckMix(d)
+        let shownOption = o ?? d.options.first { $0.rec } ?? d.options.first
+        let n = board.verdict(d.id).note, noteOnly = o == nil && board.isDecided(d)
         let pinned = board.pins("choice:" + d.id).count
-        return HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(d.title).font(.system(size: S(12.5))).foregroundStyle(Brand.mute).lineLimit(1)
-                if let o {
-                    HStack(spacing: 7) {
-                        DeckLetter(text: DecisionCard.letter(o, in: d), filled: true, small: true)
-                        Text(DecisionCard.name(o)).font(.system(size: S(13), weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                    }
-                    ForEach(board.deckMix(d)) { m in
-                        HStack(spacing: 7) {
-                            DeckLetter(text: DecisionCard.letter(m, in: d), filled: true, small: true, color: Brand.blue)
-                            Text("+ " + DecisionCard.name(m)).font(.system(size: S(12.5), weight: .semibold)).foregroundStyle(Brand.blue).lineLimit(1)
-                        }
-                    }
-                    if !n.isEmpty { Text("“\(n)”").font(.system(size: S(11.5))).italic().foregroundStyle(Brand.cream).lineLimit(2) }
-                } else {
-                    Text("Not picked yet").font(.system(size: S(13), weight: .semibold)).foregroundStyle(Brand.amber)
-                }
-                if pinned > 0 {
-                    Text("● \(pinned) pinned note\(pinned == 1 ? "" : "s")").font(.system(size: S(11))).foregroundStyle(Brand.amber)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 2) {
+                if let x = shownOption { reviewPicture(d, x, color: Brand.amber).opacity(o == nil ? 0.35 : 1) }
+                if !mix.isEmpty {
+                    VStack(spacing: 2) { ForEach(mix) { m in reviewPicture(d, m, color: Brand.blue) } }
+                        .frame(width: S(110))
                 }
             }
-            Spacer(minLength: 8)
-            if let o { DeckKind(option: o) }
-            Button(o == nil ? "Pick" : "Change") { go(to: d.id) }.buttonStyle(.link).pointerStyle(.link)
+            .frame(height: S(180)).clipped()
+            VStack(alignment: .leading, spacing: 4) {
+                Text(d.title).font(.system(size: S(12))).foregroundStyle(Brand.mute).lineLimit(1).help(d.title)
+                HStack(spacing: 7) {
+                    Text(o.map(DecisionCard.name) ?? (noteOnly ? "Answered with a note" : "Not picked yet"))
+                        .font(.system(size: S(13.5), weight: .semibold)).foregroundStyle(o == nil && !noteOnly ? Brand.amber : .white).lineLimit(1)
+                    Spacer(minLength: 6)
+                    Button(o == nil ? "Pick" : "Change") { go(to: d.id) }.buttonStyle(.link).pointerStyle(.link).font(.system(size: S(12)))
+                }
+                ForEach(mix) { m in
+                    Text("+ " + DecisionCard.name(m)).font(.system(size: S(12), weight: .semibold)).foregroundStyle(Brand.blue).lineLimit(1)
+                }
+                if !n.isEmpty { Text("“\(n)”").font(.system(size: S(11.5))).italic().foregroundStyle(Brand.cream).lineLimit(2).help(n) }
+                if pinned > 0 { Text("● \(pinned) pinned note\(pinned == 1 ? "" : "s")").font(.system(size: S(11))).foregroundStyle(Brand.amber) }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
         }
-        .padding(.vertical, 8)
+        .background(Brand.panel)
+        .clipShape(RoundedRectangle(cornerRadius: 11))
+        .overlay(RoundedRectangle(cornerRadius: 11).stroke(o == nil && !noteOnly ? Brand.amber.opacity(0.6) : Brand.line))
+    }
+
+    private func reviewPicture(_ d: BoardDecision, _ o: BoardOption, color: Color) -> some View {
+        let img = o.shot ?? MockSnapshots.shared.picture(for: o, boardDir: board.project.boardDir)
+        return GeometryReader { g in
+            if let img {
+                BoardImage(dir: board.project.boardDir, path: img, height: g.size.height, onOpen: { go(to: d.id) }, openLabel: "Open the page", pinHint: false)
+            } else {
+                Rectangle().fill(Brand.panel2).overlay { ProgressView().controlSize(.small) }
+            }
+        }
+        .overlay(alignment: .topLeading) { DeckLetter(text: DecisionCard.letter(o, in: d), filled: pick(d) != nil, small: true, color: color).padding(6) }
     }
 
     private func sendBar(_ deck: BoardDeck, picked: Int, total: Int, sent: String?) -> some View {
@@ -561,6 +579,8 @@ struct DeckViewer: View {
     private func send(_ deck: BoardDeck) {
         board.sendDeck(deck, note: deckNote.trimmingCharacters(in: .whitespacesAndNewlines))
         let n = board.deckPicked(deck)
+        // Already shared: teammates see the final picks on the same link.
+        if ChoiceReviews.shared.share(board.project.boardDir, ChoiceReviews.deckKey(deck))?.open == true { model.shareDeck(deck, in: board.project, quiet: true) }
         model.showToast("Deck confirmed · \(n) pick\(n == 1 ? "" : "s")", projectId: board.project.id, ref: "deck:" + deck.id)
         close()
     }
@@ -728,6 +748,7 @@ struct DeckCard: View {
                     Text("OF \(total) PICKED").font(Brand.label(10)).tracking(0.6).foregroundStyle(picked == total ? Brand.green : Brand.amber)
                 }
                 .fixedSize()
+                if sent != nil { ShareDeckButton(deck: deck, project: board.project) }
                 if sent != nil {
                     Button("Open the deck") { model.deckOpen = resume }.buttonStyle(SteerButton()).foregroundStyle(Brand.cream)
                 } else {

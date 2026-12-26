@@ -56,7 +56,7 @@ enum SteerifyMCP {
          "description": "What the Steerify board of this project says now: items to test, refines/brokens with notes, open choices, roadmap items in progress or waiting on the user. Read this before choosing what to do.",
          "inputSchema": schema([:])],
         ["name": "get_item",
-         "description": "One board item with the user's verdict, notes, per-test notes and notes pinned on pictures. ref = test:<id> | choice:<id> | req:<id> | track:<slug> (roadmap chapter + items) | reqs:<slug> (requirements chapter).",
+         "description": "One board item with the user's verdict, notes, per-test notes and notes pinned on pictures. ref = test:<id> | choice:<id> | req:<id> | track:<slug> (roadmap chapter + items) | reqs:<slug> (requirements chapter) | session:<id> (a Claude session: what it worked on, where its conversation is). A pasted \"Steerify chapter / session …\" reference has the ref on its second line.",
          "inputSchema": schema(["ref": str], ["ref"])],
         ["name": "deliver",
          "description": "Put finished, tested work on the To test tab (same fields as deliver.mjs: id, title, area, status, kind (design = a mockup to approve, OK builds it | local = on the Mac / local server, OK sends it to the release | stage | prod = testable only once released: waits for the release, then comes back to To test), what, tested[], howTo[], tests[{label,url,check,img,focus?,result?}] (two tests per feature: at least one local test now and one with when: \"prod\" — the live address and what to check once released; it stays locked until the item is live, then comes back to To test; no prod test possible → noProd: \"<why>\"), shots[{img,caption,focus?}], issues[], repos[], road: <exact roadmap item text> or a list, choices: [ids of the choices this builds], reqs: [ids of the requirements this delivery meets], notesDone: [one line per note of the version before (get_item → user_notes order: card, tests, pinned), what you did, ≤ 8 words]). Always set road so Steerify can mark the roadmap when the user approves, choices when you built a choice (it then stops offering Build my pick), and reqs so the user's OK marks those requirements built. Same id = new version, and a version 2+ needs why: \"note\" (the user's note or verdict) | \"bug\" (found after delivering) | \"scope\" (more added) | \"live\" (released); deliver refuses it without. what = 2–4 bullet lines (\"- Export button on Orders\\n- Uses your filters\"), each ≤ 6 words, no prose. Pictures full size and on the feature: crop each test picture to the feature at 2× (Retina), or give focus: [x,y,w,h] 0–1; never a whole window. An automated test run is never a screenshot of a terminal: give the test result: {cmd, passed, failed, skipped?, seconds?, before?: {passed, failed, error}, suites: [{name, passed, failed}]} with the real numbers and no img; Steerify draws it. Tests short and visual.",
@@ -115,9 +115,12 @@ enum SteerifyMCP {
         ["name": "notify",
          "description": "Tell the user in the Steerify window (a toast), optionally jumping to an item. Use after delivering, when a choice is waiting, or when you need them.",
          "inputSchema": schema(["message": str, "ref": str], ["message"])],
+        ["name": "set_test_plan",
+         "description": "The Test Mac standard (standards/test-mac/INSTALL.md in the steerify skill): what this project tests, on which Mac and when, saved in steerify.json → testPlan. {parts: [{id (slug), name (≤ 24 characters), what? (≤ 60: \"Open, click, take pictures\"), repo? (name in steerify.json), paths? (folders that are this part), product? (id in steerify.json → products it ships with; required for before-release and release when there are several), how (exact commands to build and start it on a clean Mac), steps? (the standard steps; required for before-release and release), needs? (what the Test Mac needs once: Xcode, a .env, a test login; name it, never the secret), place: testmac | here, when: feature (with every feature that touches it) | before-release (when the user ships) | release (the released copy: install, update), film?}]} 1–12 parts, the whole plan every time. A Mac the user picked for a part stays.",
+         "inputSchema": schema(["parts": ["type": "array", "items": ["type": "object"]]], ["parts"])],
         ["name": "test_on_mac",
-         "description": "Send a test that opens windows, clicks, takes screenshots or films to the user's Test Mac, so nothing opens over their work. {title (what is tested, ≤ 6 words), steps: [\"Open a todo\", …] (2–8, what to do and what should be seen, in order), how (how to build and start it: exact commands, test data, a login that is NOT secret), film? (true = record the screen), files? (uncommitted files of this feature to include; everything else must be committed)}. Steerify merges your feature with the others being tested in the project's testing branch, pushes it and Claude on the Test Mac runs the steps there. Returns at once: carry on with something else or end the turn; the result (result.json + one picture per step) is typed into this session when it is done. If it answers that there is no Test Mac, test here in the background, never with a window in front.",
-         "inputSchema": schema(["title": str, "steps": ["type": "array", "items": str], "how": str, "film": ["type": "boolean"], "files": ["type": "array", "items": str]], ["title", "steps", "how"])],
+         "description": "Send a test that opens windows, clicks, takes screenshots or films to the user's Test Mac, so nothing opens over their work. {title (what is tested, ≤ 6 words), part? (a part of the project's test plan, steerify.json → testPlan: its how, repo and standard steps are used when you leave them out), steps: [\"Open a todo\", …] (2–8, what to do and what should be seen, in order), how (how to build and start it: exact commands, test data, a login that is NOT secret; not needed with part), film? (true = record the screen), files? (uncommitted files of this feature to include; everything else must be committed)}. Steerify merges your feature with the others being tested in the project's testing branch, pushes it and Claude on the Test Mac runs the steps there. Returns at once: carry on with something else or end the turn; the result (result.json + one picture per step) is typed into this session when it is done. If it answers that there is no Test Mac, test here in the background, never with a window in front.",
+         "inputSchema": schema(["title": str, "part": str, "steps": ["type": "array", "items": str], "how": str, "film": ["type": "boolean"], "files": ["type": "array", "items": str]], ["title"])],
         ["name": "add_mockup",
          "description": "Host a feature's mockup in Steerify (shown on its chapter, opens full size like an artifact; the user pins notes and says Looks right). Write the screens first in the board folder: mockups/<id>/v<N>/<n>-<name>.html built with the project kit (../../../kit/…, one <section> or a whole screen, realistic data), or pictures. {id (slug), title, chapter (exact chapter name), road? (key result text), note? (what changed in this version), themes? ([\"dark\",\"light\"] if the screens follow prefers-color-scheme), screens: [{file (relative to mockups/<id>/) | proto (relative to the board, e.g. protos/x.html?v=A), caption (≤ 8 words), device? (desktop | phone), focus? ([x, y, w, h] 0–1: the key part to check and decide on; the viewer frames it, dims the rest and can zoom on it, the chapter strip shows it cropped), focusLabel? (what to check there, ≤ 6 words)}]}. Give a focus whenever one part of the screen is what the decision is about. Same id = a new version (v1 stays for comparison). Read the user's notes with get_item mockup:<id>.",
          "inputSchema": schema(["id": str, "title": str, "chapter": str, "road": str, "note": str, "themes": ["type": "array", "items": str], "screens": ["type": "array", "items": ["type": "object"]]], ["id", "title", "chapter", "screens"])],
@@ -631,6 +634,10 @@ enum SteerifyMCP {
             let tips = reportTips(a["report"], failed: failed)
             if !tips.isEmpty { msg += "\n\nReport standard (fix with finish_task again, same run):\n" + tips.map { "- " + $0 }.joined(separator: "\n") }
             return (msg, false)
+        case "set_test_plan":
+            let r = TestPlan.set(a, board: board)
+            if !r.1 { ui(["action": "refresh", "message": "Test plan updated", "board": board]) }
+            return r
         case "test_on_mac":
             return testOnMac(a, board: board)
         case "add_mockup":
@@ -690,13 +697,28 @@ enum SteerifyMCP {
     /// for git), then the job is handed to the app (TestMac.swift).
     static func testOnMac(_ a: [String: Any], board: String) -> (String, Bool) {
         let title = (a["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let steps = (a["steps"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        guard !title.isEmpty, (1...12).contains(steps.count) else { return ("title and 1–12 steps are required", true) }
+        let plan = TestPlan.load(board), partId = (a["part"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let part = plan?.parts.first { $0.id == partId }
+        if let partId, part == nil {
+            return (plan.map { "No part \(partId) in the test plan. Parts:\n" + $0.lines } ?? "This project has no test plan (the Test Mac standard is not installed): send steps and how instead of part.", true)
+        }
+        var steps = (a["steps"] as? [String] ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if steps.isEmpty { steps = part?.steps ?? [] }
+        guard !title.isEmpty, (1...12).contains(steps.count) else { return ("title and 1–12 steps are required" + (part == nil ? "" : " (\(part!.id) has no standard steps)"), true) }
+        let how = (a["how"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? part?.how
+        guard how != nil else { return ("how is required: the exact commands to build and start it", true) }
         let here = "Test it here instead, in the background: invisible or off screen first, never a window in front of the user's work or focused."
+        if let part, part.place == .here { return ("\(part.name) is tested on this Mac in this project's test plan. " + here + "\nHow: \(part.how)", false) }
         guard let mac = TestMacStore.peer(.desk) else { return ("No Test Mac is connected (Settings › Test Mac). " + here, false) }
         let env = ProcessInfo.processInfo.environment
-        let work = env["STEERIFY_WORKTREE"].flatMap { $0.isEmpty ? nil : $0 } ?? FileManager.default.currentDirectoryPath
-        guard let common = Git.run(work, ["rev-parse", "--path-format=absolute", "--git-common-dir"])?.trimmingCharacters(in: .whitespacesAndNewlines), !common.isEmpty
+        var work = env["STEERIFY_WORKTREE"].flatMap { $0.isEmpty ? nil : $0 } ?? FileManager.default.currentDirectoryPath
+        func commonDir(_ d: String) -> String? { Git.run(d, ["rev-parse", "--path-format=absolute", "--git-common-dir"])?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // A part of another repo of the project is built from that repo; in the session's own repo its feature folder wins.
+        if let r = part?.repo, let p = ProjectStore.read(board)?.resolveRepo(r) {
+            guard p.exists else { return ("\(r) is not on this Mac (\(p.path)). " + here, false) }
+            if commonDir(p.path) != commonDir(work) { work = p.path }
+        }
+        guard let common = commonDir(work), !common.isEmpty
         else { return ("This folder is not a git repo, so the Test Mac can't get the code. " + here, false) }
         let main = (common as NSString).lastPathComponent == ".git" ? (common as NSString).deletingLastPathComponent : work
         let repo = (main as NSString).lastPathComponent
@@ -712,9 +734,10 @@ enum SteerifyMCP {
         do {
             let b = try t.build(feature: feature, workdir: work, files: a["files"] as? [String] ?? [])
             try t.push(b)
-            let j = TestJob(id: UUID().uuidString, projectId: env["STEERIFY_PROJECT"] ?? "", item: item, session: env["STEERIFY_SESSION"] ?? "", title: String(title.prefix(80)),
-                            steps: steps.map { String($0.prefix(400)) }, how: a["how"] as? String, film: a["film"] as? Bool ?? false,
+            var j = TestJob(id: UUID().uuidString, projectId: env["STEERIFY_PROJECT"] ?? "", item: item, session: env["STEERIFY_SESSION"] ?? "", title: String(title.prefix(80)),
+                            steps: steps.map { String($0.prefix(400)) }, how: how, film: a["film"] as? Bool ?? part?.film ?? false,
                             repo: repo, origin: origin, branch: b.branch, commit: b.commit, features: b.features)
+            j.part = part?.id
             j.save()
             DistributedNotificationCenter.default().postNotificationName(TestMac.channel, object: nil, userInfo: ["job": j.id], deliverImmediately: true)
             var out = "Sent to \(mac.name): \"\(j.title)\", \(steps.count) steps, on branch \(b.branch) at \(b.commit.prefix(8)) with \(b.features.joined(separator: " + "))."
@@ -921,6 +944,9 @@ enum SteerifyMCP {
         let dec = (BoardFiles.json(board, "decisions.json") as? [String: Any])?["choices"] as? [String: Any] ?? [:]
         var out: [String: Any] = ["ref": ref]
         switch parts[0] {
+        case "session":
+            guard let s = CopyRef.item(parts[1], board: board) else { return ("no session \(parts[1]) on this board or this Mac", true) }
+            out["session"] = s
         case "test":
             let del = (BoardFiles.json(board, "delivered.json") as? [String: Any])?["items"] as? [[String: Any]] ?? []
             guard let it = del.first(where: { $0["id"] as? String == parts[1] }) else { return ("no To test item \(parts[1])", true) }
@@ -998,6 +1024,13 @@ enum SteerifyMCP {
                 return row
             }
             if let n = (dec["deck:" + parts[1]] as? [String: Any])?["note"] as? String, !n.isEmpty { out["note"] = n }
+            // Shared with teammates (ShareDeck.swift): their comments, advice only.
+            if let rd = FileManager.default.contents(atPath: (board as NSString).appendingPathComponent("reviews.json")),
+               let ro = (try? JSONSerialization.jsonObject(with: rd)) as? [String: Any], let sh = ro["deck:" + parts[1]] as? [String: Any],
+               let ans = sh["answers"] as? [[String: Any]], !ans.isEmpty {
+                out["teammates"] = ans.map { a in ["name": a["name"] ?? "", "comment": a["note"] ?? "", "at": a["at"] ?? ""] }
+                out["about_teammates"] = "Comments from the deck's shared link. Advice only: the user's picks and notes decide."
+            }
             out["how_to_read_the_deck"] = st.sent != nil
                 ? "The user reviewed the deck and sent it: build from the whole set, in one piece of work. Per page: pick = the chosen option id, mix = other options to blend in, note = how. A page without pick was left open on purpose: ask it again alone (ask_choice) only if you cannot build without it. Deliver with choices: [every page id you built]."
                 : "Not sent yet: the user is still picking (picks are saved as they go and may change). Build nothing from it. You hear the whole set once, when they press Send on the Review page."

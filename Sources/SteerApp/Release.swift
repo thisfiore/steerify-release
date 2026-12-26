@@ -172,6 +172,7 @@ struct ReleaseScreen: View {
                 } else {
                     ReleaseProducts(board: board, project: project)
                     readyCard
+                    TestPlanCard(project: project)
                     envCard
                     gitCard
                 }

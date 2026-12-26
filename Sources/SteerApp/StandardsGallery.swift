@@ -110,7 +110,7 @@ struct StandardCard: View {
     var body: some View {
         let done = project.map { standard.isInstalled(in: $0) } ?? false
         VStack(alignment: .leading, spacing: 0) {
-            StandardCover(icon: standard.icon).frame(height: S(110)).clipped()
+            StandardCover(icon: standard.icon, steps: standard.steps).frame(height: S(150)).clipped()
             VStack(alignment: .leading, spacing: S(6)) {
                 HStack {
                     Text(standard.category.uppercased()).font(Brand.label(9.5)).tracking(1).foregroundStyle(Brand.amber)
@@ -157,7 +157,7 @@ struct StandardCard: View {
                 }
             }
             .padding(S(12))
-            .frame(maxWidth: .infinity, minHeight: S(230), alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: S(200), alignment: .topLeading)
         }
         .background(Brand.panel2)
         .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -181,41 +181,162 @@ struct TagRow: View {
     }
 }
 
-/// A small pixel beach: the standard's sprite (the crab for Feedback, a painter's palette for Design system) by the sea.
+/// The picture on a standard's card: a small, readable sample of what you get (request r261224-123335: both cards
+/// showed the same beach). Feedback = a report in the form and the roadmap page it lands on; Design system = colours,
+/// type and components. Built from the app's own pieces, so it stays sharp at every text size.
 struct StandardCover: View {
     let icon: String?
+    var steps: [String] = []     // a standard without a picture of its own shows its steps
     static let crab = [".c.....c.", "rr.....rr", "rr.rrr.rr", ".rrrrrrr.", "..rrrrr..", ".r.r.r.r."]
-    /// Design system: a palette whose paint dots take the brand colours in turn.
     static let palette = ["..ppppp...", ".ppppppp..", "pp1pp2ppp.", "ppppppp3pp", "pp..pppppp", "pp...pp4pp", "ppp..ppppb", ".pppppppb.", "..ppppbb..", "......b..."]
-    private static let lighthouse = ["..lll..", ".lllll.", "..www..", "..rrr..", "..www..", ".rrrrr.", ".wwwww.", ".rrrrr.", ".wwwww.", "rrrrrrr", "wwwwwww"]
+    static let mac = ["ffffffffff", "f........f", "f.......gf", "f......g.f", "f.g...g..f", "f..g.g...f", "f...g....f", "ffffffffff", "...ssss...", "..ssssss.."]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.25)) { tl in
-            let t = tl.date.timeIntervalSinceReferenceDate
-            Canvas { ctx, size in
-                let px: CGFloat = 4, cols = Int(size.width / px), rows = Int(size.height / px)
-                func dot(_ x: Int, _ y: Int, _ c: Color) { ctx.fill(Path(CGRect(x: CGFloat(x) * px, y: CGFloat(y) * px, width: px - 0.4, height: px - 0.4)), with: .color(c)) }
-                func sprite(_ s: [String], _ x0: Int, _ y0: Int, _ pal: [Character: Color]) {
-                    for (y, row) in s.enumerated() { for (x, ch) in row.enumerated() { if let c = pal[ch] { dot(x0 + x, y0 + y, c) } } }
+        ZStack {
+            Color(hex: 0x0d1016)
+            Group { if icon == "palette" { design } else if icon == "crab" { feedback } else if icon == "mac" { testing } else { plain } }.padding(S(10))
+        }
+        .accessibilityHidden(true)
+    }
+
+    // MARK: Feedback: what your user sends → what they follow
+
+    private var feedback: some View {
+        HStack(spacing: S(8)) {
+            VStack(alignment: .leading, spacing: S(8)) {
+                caption("Your user writes")
+                HStack(spacing: S(4)) { kind("Bug", Brand.red, on: true); kind("Feature", Brand.mute); kind("Question", Brand.mute) }
+                Text("Export does nothing").font(.system(size: S(10.5))).foregroundStyle(Brand.ink)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(S(7))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Brand.bg)).overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.line2))
+                button("Send", Brand.amber).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .modifier(Sheet())
+            StandardSprite(icon: "crab", px: S(2))
+            VStack(alignment: .leading, spacing: S(8)) {
+                caption("They follow it")
+                step("Export button", "Live", Brand.green)
+                step("Dark mode", "Building", Brand.amber)
+                step("Shared lists", "Planned", Brand.blue)
+                Spacer(minLength: 0)
+            }
+            .modifier(Sheet())
+        }
+    }
+
+    private func kind(_ t: String, _ c: Color, on: Bool = false) -> some View {
+        Text(t).font(.system(size: S(9), weight: .semibold)).foregroundStyle(c).fixedSize()
+            .padding(.horizontal, S(5)).padding(.vertical, S(2))
+            .background(Capsule().fill(on ? c.opacity(0.14) : .clear)).overlay(Capsule().stroke(on ? c.opacity(0.7) : Brand.line2))
+    }
+
+    private func step(_ t: String, _ state: String, _ c: Color) -> some View {
+        HStack(spacing: S(5)) {
+            Text(t).font(.system(size: S(10.5), weight: .medium)).foregroundStyle(Brand.ink).lineLimit(1)
+            Spacer(minLength: 0)
+            Circle().fill(c).frame(width: S(5), height: S(5))
+            Text(state).font(.system(size: S(9.5), weight: .semibold)).foregroundStyle(c).fixedSize()
+        }
+        .padding(.vertical, S(2))
+    }
+
+    // MARK: Design system: colours, type, components
+
+    private var design: some View {
+        HStack(spacing: S(8)) {
+            VStack(alignment: .leading, spacing: S(8)) {
+                caption("Colours + type")
+                HStack(spacing: S(4)) {
+                    ForEach(Array([Brand.amber, Brand.blue, Brand.green, Brand.violet, Brand.red].enumerated()), id: \.offset) { _, c in
+                        RoundedRectangle(cornerRadius: 5).fill(c).frame(maxWidth: .infinity).frame(height: S(24))
+                    }
                 }
-                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hex: 0x0d1016)))
-                for (i, (x, y)) in [(5, 3), (17, 6), (29, 2), (44, 5), (58, 3), (71, 7), (86, 2)].enumerated() where x < cols {
-                    dot(x, y, Brand.cream.opacity((Int(t * 2) + i) % 4 == 0 ? 0.25 : 0.8))
-                }
-                let ph = Int(t * 2.5), sea = rows - 9
-                for r in 0..<2 { for x in 0..<cols where (x + ph * (r + 1) + r * 3) % 7 < 4 { dot(x, sea + r * 2, (r == 0 ? Brand.blue : Brand.line2).opacity(0.7)) } }
-                for y in (rows - 4)..<rows { for x in 0..<cols { dot(x, y, (x + y) % 5 == 0 ? Color(hex: 0x4f4229) : Color(hex: 0x6b5a3a)) } }
-                sprite(Self.lighthouse, cols - 14, rows - 15, ["l": Brand.amber, "w": Brand.cream, "r": Brand.red])
-                if icon == "palette" {
-                    let paints = [Brand.amber, Brand.blue, Brand.green, Brand.violet, Brand.red], k = Int(t * 2)
-                    var pal: [Character: Color] = ["p": Color(hex: 0xc9a36b), "b": Brand.cream]
-                    for (i, ch) in ["1", "2", "3", "4"].enumerated() { pal[Character(ch)] = paints[(i + k) % paints.count] }
-                    sprite(Self.palette, 8, rows - 14, pal)
-                } else {
-                    let walk = Int(t * 3) % max(cols - 30, 1)
-                    sprite(Self.crab, 6 + walk, rows - 10, ["r": Color(hex: 0xe0533d), "c": Brand.cream])
+                Spacer(minLength: 0)
+                HStack(alignment: .firstTextBaseline, spacing: S(8)) {
+                    Text("Aa").font(.system(size: S(34), weight: .bold)).foregroundStyle(Brand.cream)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Title").font(.system(size: S(12), weight: .bold)).foregroundStyle(.white)
+                        Text("Body text").font(.system(size: S(10.5))).foregroundStyle(Brand.mute)
+                    }
                 }
             }
+            .modifier(Sheet())
+            VStack(alignment: .leading, spacing: S(8)) {
+                HStack { caption("Components"); Spacer(minLength: 0); StandardSprite(icon: "palette", px: S(1.5)) }
+                HStack(spacing: S(6)) {
+                    button("Save", Brand.amber)
+                    Text("Cancel").font(.system(size: S(10.5), weight: .semibold)).foregroundStyle(Brand.ink).fixedSize()
+                        .padding(.horizontal, S(9)).padding(.vertical, S(4)).overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.line2))
+                }
+                HStack(spacing: S(4)) { Pill(text: "New", color: Brand.blue); Pill(text: "Done", color: Brand.green) }
+                Spacer(minLength: 0)
+                HStack(spacing: S(5)) {
+                    Image(systemName: "magnifyingglass").font(.system(size: S(9)))
+                    Text("Search…").font(.system(size: S(10.5)))
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Brand.mute).padding(S(6))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Brand.bg)).overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.line2))
+            }
+            .modifier(Sheet())
+        }
+    }
+
+    // MARK: Test Mac: what it tests → what a release waits for
+
+    private var testing: some View {
+        HStack(spacing: S(8)) {
+            VStack(alignment: .leading, spacing: S(8)) {
+                caption("What it tests")
+                step("App", "Each feature", Brand.blue)
+                step("Speed", "Before", Brand.amber)
+                step("Update", "Released", Brand.green)
+                Spacer(minLength: 0)
+            }
+            .modifier(Sheet())
+            StandardSprite(icon: "mac", px: S(2))
+            VStack(alignment: .leading, spacing: S(8)) {
+                caption("Then it ships")
+                step("Opens", "Passed", Brand.green)
+                step("Speed", "Passed", Brand.green)
+                Spacer(minLength: 0)
+                button("Ship", Brand.green).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .modifier(Sheet())
+        }
+    }
+
+    // MARK: Any other standard: what Claude does, step by step
+
+    private var plain: some View {
+        VStack(alignment: .leading, spacing: S(6)) {
+            caption("What Claude sets up")
+            ForEach(Array(steps.prefix(5).enumerated()), id: \.offset) { i, t in
+                HStack(spacing: S(7)) {
+                    Text("\(i + 1)").font(.system(size: S(9.5), weight: .bold).monospacedDigit()).foregroundStyle(Brand.amber).frame(width: S(10))
+                    Text(t).font(.system(size: S(11), weight: .medium)).foregroundStyle(Brand.ink).lineLimit(1)
+                }
+            }
+        }
+        .modifier(Sheet())
+    }
+
+    // MARK: Pieces
+
+    private func caption(_ t: String) -> some View {
+        Text(t).font(.system(size: S(9.5), weight: .semibold)).foregroundStyle(Brand.mute).lineLimit(1)
+    }
+
+    private func button(_ t: String, _ c: Color) -> some View {
+        Text(t).font(.system(size: S(10.5), weight: .semibold)).foregroundStyle(.black).fixedSize()
+            .padding(.horizontal, S(9)).padding(.vertical, S(4)).background(RoundedRectangle(cornerRadius: 6).fill(c))
+    }
+
+    private struct Sheet: ViewModifier {
+        func body(content: Content) -> some View {
+            content.padding(S(10)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(RoundedRectangle(cornerRadius: 9).fill(Brand.panel2)).overlay(RoundedRectangle(cornerRadius: 9).stroke(Brand.line))
         }
     }
 }

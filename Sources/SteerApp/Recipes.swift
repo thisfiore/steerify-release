@@ -337,7 +337,7 @@ struct RecipeGallery: View {
                 if onStandards {
                     ScrollView {
                         VStack(alignment: .leading, spacing: S(10)) {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: S(250)), spacing: S(14))], spacing: S(14)) {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: S(340)), spacing: S(14))], spacing: S(14)) {
                                 ForEach(shownStandards) { StandardCard(standard: $0, project: model.project) }
                             }
                             if shownStandards.isEmpty { empty }
@@ -369,7 +369,7 @@ struct RecipeGallery: View {
             }
             .padding(S(24))
             .modalBanner(.task, fade: Brand.panel, radius: 24)
-            .frame(width: S(880), height: S(640))
+            .frame(width: S(880), height: S(660))
             .background(RoundedRectangle(cornerRadius: 24).fill(Brand.panel))
             .overlay(RoundedRectangle(cornerRadius: 24).stroke(Brand.line2))
             .shadow(color: .black.opacity(0.6), radius: 30, y: 14)

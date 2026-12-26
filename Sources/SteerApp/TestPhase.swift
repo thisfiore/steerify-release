@@ -35,6 +35,15 @@ extension BoardStore {
     }
 }
 
+extension BoardStore {
+    /// Your OK on a card. When only the prod test is left, the OK is its Looks right, and closes the card.
+    func okShip(_ s: ShipItem) {
+        if let ph = testPhase(s), ph.prodNow, testRefines(s).isEmpty {
+            setShipAnswer(s, tests: Dictionary(uniqueKeysWithValues: ph.prod.map { ($0, ["ok": true]) }), pick: "ok", note: nil)
+        } else { setShip(s, pick: "ok") }
+    }
+}
+
 extension AppModel {
     /// "OK · ship it": your OK, and the go-ahead for the release. The live session that built it hears it by itself
     /// (evaluateNudges); without one the ship sheet opens, or its conversation resumes on the release.

@@ -98,6 +98,21 @@ enum TestMacCheck {
                     case "resume": t.setPaused(false)
                     case "lock": t.screen(locked: true)
                     case "unlock": t.screen(locked: false)
+                    // The checks before a release of <product>, and of the release itself, with the plan of the board at <path>.
+                    case "gate" where w.count > 2:
+                        guard let p = ProjectStore.read(w[1]), let plan = TestPlan.load(w[1]) else { return print("GATE no plan") }
+                        ShipChecks.shared.start(key: "k", project: p, product: w[2], parts: plan.parts(.beforeRelease, product: w[2], repo: nil), productRepo: nil) { end in
+                            let g = ShipChecks.shared.gates["k"]
+                            print("GATE \(end) " + (g?.checks.map { "\($0.part.id)=\($0.state)" + ($0.why.map { "(\($0))" } ?? "") }.joined(separator: " ") ?? ""))
+                            ShipChecks.shared.drop("k")
+                        }
+                    case "move" where w.count > 3:
+                        if let p = ProjectStore.read(w[1]), let to = TestPlanPart.Place(rawValue: w[3]) { TestPlan.move(w[2], to, in: p) }
+                        print("MOVED")
+                    case "drop": ShipChecks.shared.drop("k"); print("DROPPED \(ShipChecks.shared.gates.count)")
+                    case "released" where w.count > 2:
+                        guard let p = ProjectStore.read(w[1]), let plan = TestPlan.load(w[1]) else { return print("RELEASED no plan") }
+                        ShipChecks.shared.released(plan.parts(.release, product: w[2], repo: nil), project: p, product: w[2], productRepo: nil, version: "v2", before: "v1") { print("RELEASED \(ShipChecks.read($0).0) \($0.title)") }
                     case "tell": print("TELL " + (t.jobs.last { $0.state != .waiting }.map { TestMac.message($0, mac: t.peer?.name ?? "") } ?? "-"))
                     default: break
                     }

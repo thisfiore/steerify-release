@@ -58,6 +58,8 @@ struct NextStep: Identifiable {
     let reason: String        // short pill text: "needs your answer", "new to test", "start its session"…
     let score: Int            // higher = sooner
     var urgent: Bool { score >= 50 }
+    /// ⌘J goes there: a choice, a test or a session waiting for your answer (NextAcross.swift).
+    var jump = false
 }
 
 extension AppModel {
@@ -75,15 +77,15 @@ extension AppModel {
         func add(_ n: NextStep) { if seen.insert(n.ref).inserted { out.append(n) } }
 
         for s in sessions(of: p.id) where s.running && s.status == .waiting {
-            add(NextStep(ref: s.item?.ref ?? "session:\(s.id)", title: s.title, reason: "session needs your answer", score: 100))
+            add(NextStep(ref: s.item?.ref ?? "session:\(s.id)", title: s.title, reason: "session needs your answer", score: 100, jump: true))
         }
         for n in nudges where n.projectId == p.id {
             if case .noSession = n.kind { add(NextStep(ref: n.ref, title: n.title, reason: "\(n.reason.lowercased()) · start its session", score: 90)) }
         }
         for s in b.ships {
             switch b.shipState(s) {
-            case .toTest: add(NextStep(ref: "test:" + s.id, title: s.title, reason: "new to test", score: fresh(80, age(s.updated))))
-            case .retest: add(NextStep(ref: "test:" + s.id, title: s.title, reason: "re-test v\(s.version)", score: fresh(78, age(s.updated))))
+            case .toTest: add(NextStep(ref: "test:" + s.id, title: s.title, reason: "new to test", score: fresh(80, age(s.updated)), jump: true))
+            case .retest: add(NextStep(ref: "test:" + s.id, title: s.title, reason: "re-test v\(s.version)", score: fresh(78, age(s.updated)), jump: true))
             case .waiting where liveSession(for: "test:" + s.id, in: p) == nil:
                 // Your verdict is given. Only if no session ever took it is the next move yours (start one);
                 // once a session took it, it is Claude's turn (a new version comes back to To test), not ⌘J's.
@@ -100,7 +102,7 @@ extension AppModel {
             add(NextStep(ref: "track:" + BoardFiles.slug(c.name), title: "Draft chapter: " + c.name, reason: "chapter draft to approve", score: 65))
         }
         for d in b.decisions where !b.isDecided(d) && !b.isParked(d) {
-            add(NextStep(ref: "choice:" + d.id, title: d.title, reason: "choice to make", score: fresh(60, age(d.revisedAt ?? d.added))))
+            add(NextStep(ref: "choice:" + d.id, title: d.title, reason: "choice to make", score: fresh(60, age(d.revisedAt ?? d.added)), jump: true))
         }
         // Roadmap items waiting on you count only when their area is moving now (a delivery in the last 3 days)
         // and they don't talk about a day that is already past ("arrives Mon 17 Nov"): those are stale.
@@ -147,6 +149,8 @@ struct NextUp: View {
     static func tag(_ reason: String) -> String {
         let r = reason.lowercased()
         if r.contains("answer") { return "ANSWER" }
+        if r.contains("go on") { return "GO ON" }
+        if r.contains("deck") { return "DECK" }
         if r.contains("re-test") { return "RE-TEST" }
         if r.contains("to test") { return "TEST" }
         if r.contains("no session") || r.contains("start its session") { return "START" }

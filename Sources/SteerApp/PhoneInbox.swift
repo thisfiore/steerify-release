@@ -340,7 +340,7 @@ extension AppModel {
             let pid = p.id, dir = p.boardDir
             let w = DispatchWorkItem { [weak self] in self?.publishBoard(projectId: pid, boardDir: dir) }
             c.pending[p.id] = w
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: w)
+            DispatchQueue.main.asyncAfter(deadline: .now() + (PhonePush.testing ? 1 : delay), execute: w)
         }
     }
 
@@ -349,10 +349,13 @@ extension AppModel {
         c.pending[projectId] = nil
         guard !c.running.contains(projectId) else { scheduleBoardPublish(); return }
         c.running.insert(projectId)
+        let started = Date()
+        let drawn = phonePushPictures(projectId)       // small copies for the pushes (PhonePush.swift)
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let pushed = BoardPublish.run(boardDir: boardDir)
+            let pushed = BoardPublish.run(boardDir: boardDir, drawn: drawn)
             DispatchQueue.main.async {
                 c.running.remove(projectId)
+                PhonePushClock.shared.published[projectId] = started; self?.schedulePhonePush()
                 guard let self, pushed, let p = self.projects.first(where: { $0.id == projectId }) else { return }
                 self.relayPull(p, why: "board")
             }
@@ -364,7 +367,7 @@ enum BoardPublish {
     static let files = ["board.json", "board.mjs", "decisions.json", "requests.json", "starts.json", "delivered.json", "tasks.json", "inbox-applied.json", "steerify.json", "session-labels.json", "areas.json", "deploys.json", "reviews.json"]
 
     /// Commit the board files that changed and push. true = something reached GitHub.
-    static func run(boardDir: String) -> Bool {
+    static func run(boardDir: String, drawn: [PhoneCard.Picture] = []) -> Bool {
         guard let root = Git.run(boardDir, ["rev-parse", "--show-toplevel"]), !root.isEmpty,
               let branch = Git.run(root, ["rev-parse", "--abbrev-ref", "HEAD"]), branch != "HEAD" else { return false }
         let realRoot = (root as NSString).resolvingSymlinksInPath, realBoard = (boardDir as NSString).resolvingSymlinksInPath
@@ -384,7 +387,7 @@ enum BoardPublish {
         _ = Git.run(root, ["fetch", "-q", "origin", branch])
         let ahead = Int(Git.run(root, ["rev-list", "--count", "origin/\(branch)..HEAD"]) ?? "0") ?? 0
         // Pictures kept out of git: their own side branch (choice phone-pictures-gitignored).
-        let pictures = PicturesBranch.run(root: root, rel: rel, boardDir: boardDir)
+        let pictures = PicturesBranch.run(root: root, rel: rel, boardDir: boardDir, drawn: drawn)
         guard ahead > 0 else { return pictures }
         let behind = Int(Git.run(root, ["rev-list", "--count", "HEAD..origin/\(branch)"]) ?? "0") ?? 0
         // Not clean, or a file changed on both sides: leave everything as it is, try again on the next change.
@@ -437,7 +440,7 @@ enum PicturesBranch {
     }
 
     /// true = the branch changed on GitHub. Nothing ignored and no branch yet = nothing to do.
-    static func run(root: String, rel: String, boardDir: String) -> Bool {
+    static func run(root: String, rel: String, boardDir: String, drawn: [PhoneCard.Picture] = []) -> Bool {
         func path(_ f: String) -> String { rel.isEmpty ? f : rel + "/" + f }
         let ignored = needed(boardDir).filter { f in
             FileManager.default.fileExists(atPath: (boardDir as NSString).appendingPathComponent(f))
@@ -445,7 +448,7 @@ enum PicturesBranch {
         }
         _ = Git.run(root, ["fetch", "-q", "origin", "+refs/heads/\(branch):refs/remotes/origin/\(branch)"])
         let remoteTree = Git.run(root, ["rev-parse", "-q", "--verify", "origin/\(branch)^{tree}"])
-        if ignored.isEmpty && remoteTree == nil { return false }
+        if ignored.isEmpty && drawn.isEmpty && remoteTree == nil { return false }
         // A throwaway index: the working tree and the real index are never touched.
         let index = NSTemporaryDirectory() + "steerify-pictures-\(UUID().uuidString).index"
         defer { try? FileManager.default.removeItem(atPath: index) }
@@ -455,8 +458,12 @@ enum PicturesBranch {
             guard let blob = Git.run(root, ["hash-object", "-w", "--", small((boardDir as NSString).appendingPathComponent(f))]) else { continue }
             _ = Git.run(root, ["update-index", "--add", "--cacheinfo", "100644,\(blob),\(path(f))"], env: env)
         }
+        for d in drawn {      // the pictures a push shows
+            guard let f = d.file, let s = PhonePush.small(f, crop: d.crop), let blob = Git.run(root, ["hash-object", "-w", "--", s]) else { continue }
+            _ = Git.run(root, ["update-index", "--add", "--cacheinfo", "100644,\(blob),\(path(PhonePush.path(f)))"], env: env)
+        }
         guard let tree = Git.run(root, ["write-tree"], env: env), tree != remoteTree else { return false }
-        guard let commit = Git.run(root, ["commit-tree", tree, "-m", "Pictures for the iPhone (\(ignored.count), replaced each time)"]) else { return false }
+        guard let commit = Git.run(root, ["commit-tree", tree, "-m", "Pictures for the iPhone (\(ignored.count + drawn.count), replaced each time)"]) else { return false }
         return Git.run(root, ["push", "-q", "--force", "origin", "\(commit):refs/heads/\(branch)"]) != nil
     }
 }

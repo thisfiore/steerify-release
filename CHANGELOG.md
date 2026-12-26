@@ -2,6 +2,18 @@
 
 Every Steerify release, newest first. Downloads: https://github.com/thisfiore/steerify-release/releases · with pictures: https://steerify.dev/releases.html
 
+## 0.5.38 · 2026-12-26
+
+### In the app
+
+- **Bug menu opens the list, clearer previews** — Click the title: list opens · New reports shown in the menu · Click one: list opens there · “+” cards show what you get
+- **Chapter header stays inside its card** — Icon no longer cut off · Fold arrow is back · Pictures fit, rest behind +N
+- **Test Mac: a second Mac runs the tests** — Pair a second Mac by code · Window tests run there · Follow live, stop, run here · Testing branch merges your features
+- **⌘J, deck recap and share, OK closes** — ⌘J: choices, tests, stuck sessions · Deck recap shows each pick's picture · Share decisions: link with comments · OK closes the test, any step
+- **Test Mac standard: what mac-mini tests, and checks before you ship** — Test plan in the Release tab · Pick mac-mini or This Mac · Failed check stops the release · Test Mac in the Standards gallery
+- **Ship all on Ready to release** — Ship all on Ready to release · Opens the list before shipping · While shipping: Shipping Mac app… · Several products: one button each
+- **Copy a chapter or session for AI** — Copy button on every chapter · Copy button on the open session · Green flag opens its roadmap chapter
+
 ## 0.5.37 · 2026-12-23
 
 ### In the app

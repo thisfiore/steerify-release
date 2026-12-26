@@ -1,6 +1,7 @@
 {
  "standards": [
   {"id": "feedback"},
-  {"id": "design-system"}
+  {"id": "design-system"},
+  {"id": "test-mac"}
  ]
 }

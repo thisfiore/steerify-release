@@ -139,7 +139,7 @@ final class ChoiceReviews: ObservableObject {
     static func failure(_ r: (Int, [String: Any])?, test: Bool = false) -> String {
         guard let (code, o) = r else { return "the relay did not answer (offline, or the relay is down)" }
         let e = (o["error"] as? String) ?? "HTTP \(code)"
-        if test, e.contains("2 options") { return "the relay is out of date (it does not know shared tests yet)" }
+        if test, e.contains("2 options") { return "the relay is out of date (it does not know this kind of link yet)" }
         return "the relay refused it (\(e))"
     }
 
@@ -213,7 +213,7 @@ extension AppModel {
     /// Fetch the answers of every open share (on the relay's "pull", when the app comes forward, every 10 min).
     func syncReviews(force: Bool = false, done: (() -> Void)? = nil) {
         let R = ChoiceReviews.shared
-        guard !R.syncing, AppModel.mayWriteBoards || CommandLine.arguments.contains("--share-review") || CommandLine.arguments.contains("--share-test") else { done?(); return }
+        guard !R.syncing, AppModel.mayWriteBoards || CommandLine.arguments.contains("--share-review") || CommandLine.arguments.contains("--share-test") || CommandLine.arguments.contains("--share-deck") else { done?(); return }
         let due = projects.filter { p in force || (R.lastSync[p.id].map { Date().timeIntervalSince($0) > 60 } ?? true) }
             .map { p in (p, R.shares(p.boardDir).filter { $0.value.open }) }.filter { !$0.1.isEmpty }
         guard !due.isEmpty else { done?(); return }

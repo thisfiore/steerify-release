@@ -531,7 +531,7 @@ struct PreviewOverlay: View {
                 NoteField(placeholder: flagged ? "What should change? Claude reads it" : "What is wrong with this test?", initial: note,
                           focusTrigger: focusTestNote, marked: flagged) { board.setTest(s, index: i, note: $0) }
                 TestAnswerPair(ok: ok, refine: flagged,
-                               onOK: { board.setTest(s, index: i, ok: !ok) },
+                               onOK: { if ok { board.setTest(s, index: i, ok: false) } else { markRight(s, i) } },
                                onRefine: {
                                    if flagged && note.isEmpty { board.setTest(s, index: i, refine: false) }
                                    else { if !flagged { board.setTest(s, index: i, refine: true) }; focusTestNote += 1 }
@@ -692,7 +692,7 @@ struct PreviewOverlay: View {
 
     private func verdictButton(_ s: ShipItem, _ k: String, _ title: String, _ c: Color, _ pick: String?, large: Bool = false, ships: Bool = false) -> some View {
         let r: CGFloat = large ? 12 : 9
-        return Button { if ships { close(); model.authoriseShip(s, in: board.project) } else { board.setShip(s, pick: k) } } label: {
+        return Button { if k == "ok" { giveOK(s) } else { board.setShip(s, pick: k) } } label: {
             Text(title).font(.system(size: S(large ? 13.5 : 11.5), weight: large ? .bold : .semibold))
                 .frame(maxWidth: .infinity).padding(.vertical, large ? 9 : 6)
                 .foregroundStyle(pick == k ? Color.black : c)
@@ -817,14 +817,24 @@ struct PreviewOverlay: View {
             model.showToast(board.shipPick(s) == nil ? "Every test is answered · ↩ for your verdict" : "Every test is answered")
             return true
         }
+        markRight(s, i)
+        return true
+    }
+    /// Looks right on one test (A or its button), then the next open one. The item already had its OK (a prod test
+    /// back after the release): the last Looks right closes it, there is no verdict left to give.
+    private func markRight(_ s: ShipItem, _ i: Int) {
+        let rest = openTests(s).filter { $0 != i }
         board.setTest(s, index: i, ok: true)
         lastLook = Date()
-        let rest = open.filter { $0 != i }
+        if rest.isEmpty, board.shipPick(s) == "ok", board.testRefines(s).subtracting([i]).isEmpty {
+            let ref = state.ref
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if model.preview?.ref == ref { close() } }
+            return
+        }
         if let n = rest.first(where: { $0 > i }) ?? rest.first, let p = s.tests[n].img, let k = state.images.firstIndex(of: p), k != state.index {
             let ref = state.ref
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if state.ref == ref { state.index = k } }
         }
-        return true
     }
     /// What ↩ presses on a test item: nil while a test is still open or the verdict is given.
     private func enterTarget(_ s: ShipItem) -> String? {
@@ -843,9 +853,16 @@ struct PreviewOverlay: View {
             }
             return true
         }
-        if k == "ok", board.testPhase(s)?.readyToShip == true { close(); model.authoriseShip(s, in: board.project) }
-        else { board.setShip(s, pick: k) }
+        if k == "ok" { giveOK(s) } else { board.setShip(s, pick: k) }
         return true
+    }
+    /// OK, from any picture of the item: it is done, so the test closes (request r261224-124414: it stayed open unless
+    /// the OK also shipped it). Refine / Broken stay: the note goes with them.
+    private func giveOK(_ s: ShipItem) {
+        let ships = board.shipPick(s) == nil && board.testPhase(s)?.readyToShip == true
+        close()
+        if ships { model.authoriseShip(s, in: board.project) }
+        else { board.okShip(s); model.showToast("OK: “\(s.title.prefix(60))”") }
     }
     private func setZoom(_ z: CGFloat) { userMoved = true; zoom = min(max(z, 0.5), 8); baseZoom = zoom }
     private func resetView() { userMoved = false; zoom = 1; baseZoom = 1; pan = .zero; basePan = .zero; openPin = nil; finishDraft() }

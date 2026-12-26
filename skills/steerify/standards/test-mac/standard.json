@@ -1,0 +1,21 @@
+{
+ "id": "test-mac",
+ "name": "Test Mac",
+ "line": "Your other Mac tests the right parts of this project: every feature, before a release, and the release itself.",
+ "category": "Testing",
+ "tags": ["testing", "Test Mac", "release", "speed", "screenshots"],
+ "icon": "mac",
+ "youGet": [
+  "A test plan: each part, how, when, on which Mac",
+  "Tests with windows leave your screen",
+  "Checks before a release: speed, install, update",
+  "One real test on the Test Mac, to prove it works"
+ ],
+ "changes": [
+  "steerify.json → testPlan (parts, commands, steps)",
+  "The project's testing and release guide (README or CLAUDE.md)",
+  "Its check scripts, only where they assume this Mac"
+ ],
+ "steps": ["Parts", "Run it clean", "Plan", "Guide", "Prove it"],
+ "installed": "testPlan.parts"
+}
