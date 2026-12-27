@@ -383,7 +383,8 @@ struct DeckViewer: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    ForEach(deck.topics, id: \.name) { t in reviewTopic(t) }
+                    if Self.isGallery(deck.topics.map(\.pages.count)) { reviewGallery(deck) }
+                    else { ForEach(deck.topics, id: \.name) { t in reviewTopic(t) } }
                     DeckComments(deck: deck, project: board.project)
                 }
             }
@@ -393,26 +394,51 @@ struct DeckViewer: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    /// Every topic has just one choice: one gallery for the whole deck, instead of a row per topic with one card in it.
+    static func isGallery(_ pagesPerTopic: [Int]) -> Bool { pagesPerTopic.count > 1 && pagesPerTopic.allSatisfy { $0 == 1 } }
+    /// Columns that fill the width: 2, 3 and 4 in one row, 5–6 in rows of 3, more in rows of 4.
+    static func galleryColumns(_ n: Int) -> Int { n <= 4 ? max(1, n) : n <= 6 ? 3 : 4 }
+
+    private func reviewGallery(_ deck: BoardDeck) -> some View {
+        let cards = deck.topics.compactMap { t in pages.first { $0.id == t.pages.first }.map { (t.name, $0) } }
+        let columns = Self.galleryColumns(cards.count)
+        // Wider cards get a taller picture, so it is not cut to a strip.
+        let picture: CGFloat = columns <= 2 ? 300 : columns == 3 ? 240 : 180
+        return LazyVGrid(columns: reviewColumns(columns), spacing: 18) {
+            ForEach(cards, id: \.1.id) { name, d in
+                VStack(alignment: .leading, spacing: 8) {
+                    topicHeader(name, done: board.isDecided(d))
+                    reviewCard(d, picture: picture)
+                }
+            }
+        }
+    }
+
     private func reviewTopic(_ t: BoardDeck.Topic) -> some View {
         let ps = t.pages.compactMap { id in pages.first { $0.id == id } }
         let done = ps.filter { board.isDecided($0) }.count
-        let all = done == ps.count
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text((all ? "✓ " : "") + t.name.uppercased()).font(Brand.label(10)).tracking(0.9)
-                Text("\(done) / \(ps.count)").font(Brand.label(10))
-                Rectangle().fill(Brand.line).frame(height: 1)
-            }
-            .foregroundStyle(all ? Brand.green : Brand.amber)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: ps.count == 4 ? 4 : 3), spacing: 12) {
+            topicHeader(t.name, done: done == ps.count, count: "\(done) / \(ps.count)")
+            LazyVGrid(columns: reviewColumns(ps.count == 4 ? 4 : 3), spacing: 12) {
                 ForEach(ps) { d in reviewCard(d) }
             }
         }
     }
 
+    private func reviewColumns(_ n: Int) -> [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: n) }
+
+    private func topicHeader(_ name: String, done: Bool, count: String? = nil) -> some View {
+        HStack(spacing: 8) {
+            Text((done ? "✓ " : "") + name.uppercased()).font(Brand.label(10)).tracking(0.9).lineLimit(1).help(name)
+            if let count { Text(count).font(Brand.label(10)) }
+            Rectangle().fill(Brand.line).frame(height: 1)
+        }
+        .foregroundStyle(done ? Brand.green : Brand.amber)
+    }
+
     /// One decision in the recap: the picture of your pick (what you blended in beside it), then its name and your note.
     /// Not picked yet = the suggested option, faded. A click opens the page.
-    private func reviewCard(_ d: BoardDecision) -> some View {
+    private func reviewCard(_ d: BoardDecision, picture: CGFloat = 180) -> some View {
         _ = snaps.version
         let o = d.options.first { $0.id == pick(d) }, mix = board.deckMix(d)
         let shownOption = o ?? d.options.first { $0.rec } ?? d.options.first
@@ -426,7 +452,7 @@ struct DeckViewer: View {
                         .frame(width: S(110))
                 }
             }
-            .frame(height: S(180)).clipped()
+            .frame(height: S(picture)).clipped()
             VStack(alignment: .leading, spacing: 4) {
                 Text(d.title).font(.system(size: S(12))).foregroundStyle(Brand.mute).lineLimit(1).help(d.title)
                 HStack(spacing: 7) {

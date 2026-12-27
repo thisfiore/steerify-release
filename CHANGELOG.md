@@ -2,6 +2,18 @@
 
 Every Steerify release, newest first. Downloads: https://github.com/thisfiore/steerify-release/releases · with pictures: https://steerify.dev/releases.html
 
+## 0.5.41 · 2026-12-27
+
+### In the app
+
+- **Deck review: one gallery when topics have one choice** — One choice per topic: one gallery · 2, 3 or 4 side by side · Topic name above each card · Other decks stay as they were
+- **Active users: counted without an ID, off in one click** — Counts who uses Steerify, once a day · No ID, nothing about your projects · Off: Settings, Behaviour, Privacy
+- **Test Mac: does it have everything?** — Checklist on the waiting screen · A button fixes each line · Other apps hidden during tests · Says why it can't test
+
+### On the iPhone
+
+- **Next iPhone release: session menu, projects, Settings, mockups** — ⋯ opens or reopens the session · Projects menu, Settings, notifications · Requests to any project · Tests, blends, mockups like the Mac
+
 ## 0.5.40 · 2026-12-26
 
 ### In the app
